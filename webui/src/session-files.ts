@@ -2,16 +2,19 @@
 // message) with the lines each edit added/removed. Derived from the tool store
 // so nothing extra has to be wired for hydration after a session switch or a
 // page reload.
+import { formatLineDiff } from "./diff-engine";
 import { toolPathArg } from "./path-label";
 import type { ToolExecution, ToolStore, TurnInfo } from "./tool-store";
 
-/** One file in one turn, with that turn's line counts. */
+/** One file in one turn, with that turn's line counts and display diff. */
 export type SessionFile = {
   path: string;
   /** Lines added in this turn. */
   added: number;
   /** Lines removed in this turn (writes carry no old text). */
   removed: number;
+  /** The turn's display diff for this path: every change of the turn, in order. */
+  diff: string;
 };
 
 /** One turn's changed files; index 0 holds calls made before any user message. */
@@ -60,6 +63,27 @@ function execLines(exec: ToolExecution): { added: number; removed: number } {
   return { added: 0, removed: 0 };
 }
 
+/**
+ * Display diff of one execution; a write has no result diff, so its content
+ * becomes an all-added block (same row format, one parser for both).
+ */
+function execDiff(exec: ToolExecution): string {
+  if (exec.diff !== undefined) return exec.diff;
+  if (exec.toolName === "write" && typeof exec.args.content === "string") {
+    return formatLineDiff("", exec.args.content);
+  }
+  return "";
+}
+
+/**
+ * Append one change to a file's turn diff. A skip row between the parts keeps
+ * two edits apart instead of letting their line numbers read as one hunk.
+ */
+function mergeDiff(current: string, next: string): string {
+  if (next === "") return current;
+  return current === "" ? next : `${current}\n...\n${next}`;
+}
+
 /** Files changed in the session grouped by turn. */
 export function sessionFiles(tools: ToolStore): SessionFiles {
   const turns = new Map<number, SessionTurn>();
@@ -77,13 +101,14 @@ export function sessionFiles(tools: ToolStore): SessionFiles {
     const pkey = pathKey(path);
     let file = filesByKey.get(`${index}:${pkey}`);
     if (file === undefined) {
-      file = { path, added: 0, removed: 0 };
+      file = { path, added: 0, removed: 0, diff: "" };
       filesByKey.set(`${index}:${pkey}`, file);
       turn.files.push(file);
     }
     const lines = execLines(exec);
     file.added += lines.added;
     file.removed += lines.removed;
+    file.diff = mergeDiff(file.diff, execDiff(exec));
     turn.added += lines.added;
     turn.removed += lines.removed;
   }

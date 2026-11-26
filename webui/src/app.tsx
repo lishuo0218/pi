@@ -814,6 +814,7 @@ export function App(): JSX.Element {
             closePreview();
             setTodoOpen(false);
           }}
+          onToast={pushToast}
         />
       ) : null}
       {dialog ? <ExtensionDialog key={dialog.id} dialog={dialog} onRespond={respondUi} /> : null}

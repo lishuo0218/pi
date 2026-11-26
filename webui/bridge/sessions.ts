@@ -6,7 +6,6 @@ import { open, readdir, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { execFile } from "node:child_process";
 
 export type SessionSummary = {
   path: string;
@@ -124,22 +123,6 @@ export async function listAllSessions(root: string, limitPerDir = 20): Promise<S
     groups.push({ name: dir.name, cwd: dir.cwd, mtime: dir.mtime, sessions });
   }
   return groups;
-}
-
-/**
- * Move a file to the Windows recycle bin via shell COM, so an accidental
- * delete stays recoverable; no npm dependency needed.
- */
-export async function deleteToRecycleBin(path: string): Promise<void> {
-  await new Promise<void>((resolvePromise, reject) => {
-    const escaped = path.replaceAll("'", "''");
-    // Add-Type first: some PowerShell installs do not preload the assembly.
-    const script = `Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('${escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')`;
-    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], (error) => {
-      if (error) reject(error);
-      else resolvePromise();
-    });
-  });
 }
 
 /** Read the `cwd` field of a session file's first-line header. */

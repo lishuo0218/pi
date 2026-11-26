@@ -14,6 +14,7 @@ import type { ResponseRecord } from "./protocol";
 import { IconChevron, IconGear, IconSearch, IconStar } from "./icons";
 import { saveSidebarWidth, setSidebarWidth } from "./sidebar-width";
 import { Collapse } from "./collapse";
+import { ContextMenu } from "./context-menu";
 
 export type SessionSummary = {
   path: string;
@@ -402,33 +403,11 @@ export function Sidebar({
   const openMenu = (e: MouseEvent, session: SessionSummary): void => {
     e.preventDefault();
     e.stopPropagation();
-    setMenu({
-      x: Math.min(e.clientX, window.innerWidth - 160),
-      y: Math.min(e.clientY, window.innerHeight - 200),
-      session,
-      confirm: false,
-    });
+    setMenu({ x: e.clientX, y: e.clientY, session, confirm: false });
   };
 
-  // Any click outside the menu (or Esc) closes it; openMenu's stopPropagation
-  // keeps the opening event from immediately closing it.
-  useEffect(() => {
-    if (!menu) return;
-    const close = (): void => setMenu(null);
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") setMenu(null);
-    };
-    window.addEventListener("click", close);
-    window.addEventListener("contextmenu", close);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("click", close);
-      window.removeEventListener("contextmenu", close);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [menu]);
-
-  // Settings popover closes on outside click / Esc, same pattern as the menu.
+  // Settings popover closes on outside click / Esc, same pattern as
+  // context-menu.tsx.
   useEffect(() => {
     if (!showSettings && !showNew) return;
     const close = (): void => {
@@ -736,36 +715,24 @@ export function Sidebar({
       </div>
       <div class="sidebar-resizer" title="拖动调整宽度" onPointerDown={startResize} />
       {menu ? (
-        <div
-          class="session-menu"
-          style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button class="session-menu-item" onClick={() => void startRename(menu.session)}>
-            重命名
-          </button>
-          <button class="session-menu-item" onClick={() => void togglePin(menu.session)}>
-            {menu.session.pinned ? "取消置顶" : "置顶"}
-          </button>
-          <button class="session-menu-item" onClick={() => void copyPath(menu.session)}>
-            复制路径
-          </button>
-          <button class="session-menu-item" onClick={() => void runOnSession(menu.session, cloneSession)}>
-            克隆
-          </button>
-          <button class="session-menu-item" onClick={() => void runOnSession(menu.session, exportHtml)}>
-            导出 HTML
-          </button>
-          {menu.confirm ? (
-            <button class="session-menu-item danger" onClick={() => void deleteSession(menu.session)}>
-              确认删除？
-            </button>
-          ) : (
-            <button class="session-menu-item danger" onClick={() => setMenu({ ...menu, confirm: true })}>
-              删除
-            </button>
-          )}
-        </div>
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "重命名", onPick: () => void startRename(menu.session) },
+            {
+              label: menu.session.pinned ? "取消置顶" : "置顶",
+              onPick: () => void togglePin(menu.session),
+            },
+            { label: "复制路径", onPick: () => void copyPath(menu.session) },
+            { label: "克隆", onPick: () => void runOnSession(menu.session, cloneSession) },
+            { label: "导出 HTML", onPick: () => void runOnSession(menu.session, exportHtml) },
+            menu.confirm
+              ? { label: "确认删除？", danger: true, onPick: () => void deleteSession(menu.session) }
+              : { label: "删除", danger: true, onPick: () => setMenu({ ...menu, confirm: true }) },
+          ]}
+        />
       ) : null}
     </div>
   );

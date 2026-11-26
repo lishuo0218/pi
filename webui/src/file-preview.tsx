@@ -1,10 +1,13 @@
 // The right panel while a file is open: the file head with a way back to the
 // file tree, the body (code viewer, image, or a note) and a footer with size and
-// truncation. Text arrives capped at 1 MB from /api/file-preview; the viewer
+// truncation. A preview opened from a turn's changed-files card carries that
+// turn's diff and starts on it, with the head switching to the file content. Text arrives capped at 1 MB from /api/file-preview; the viewer
 // virtualizes rows, so the line count is not limited.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { CodeViewer } from "./code-viewer";
+import { DiffView, diffStats, parseRows } from "./diff-view";
+import { getDiffLayout, onDiffLayoutChange, type DiffLayout } from "./diff-layout";
 import { CopyButton } from "./copy-button";
 import { FileIcon } from "./file-icon";
 import { langForPath } from "./highlight";
@@ -86,13 +89,18 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
   // Markdown opens rendered; the header switches to the source text.
   const [mdView, setMdView] = useState<"render" | "source">("render");
   const [findOnOpen, setFindOnOpen] = useState(false);
+  // A turn diff opens on the changes; other previews have nothing else to show.
+  const [view, setView] = useState<"diff" | "file">(request.diff === undefined ? "file" : "diff");
+  const [layout, setLayoutState] = useState<DiffLayout>(getDiffLayout);
+  useEffect(() => onDiffLayoutChange(() => setLayoutState(getDiffLayout())), []);
   const [cwd, setCwdState] = useState<string | null>(getPiCwd);
   useEffect(() => onPiCwdChange(() => setCwdState(getPiCwd())), []);
 
   useEffect(() => {
     setMdView("render");
     setFindOnOpen(false);
-  }, [request.path, request.seq]);
+    setView(request.diff === undefined ? "file" : "diff");
+  }, [request.path, request.seq, request.diff]);
 
   useEffect(() => {
     let live = true;
@@ -121,7 +129,7 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
   // The find bar only sees source lines, so searching a rendered markdown file
   // switches to the source first.
   useEffect(() => {
-    if (!markdown || mdView !== "render") return;
+    if (!markdown || mdView !== "render" || view !== "file") return;
     const onKey = (event: KeyboardEvent): void => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();
@@ -131,9 +139,21 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [markdown, mdView]);
+  }, [markdown, mdView, view]);
 
-  const body =
+  const diff = request.diff;
+  const diffRows = useMemo(() => (diff === undefined ? [] : parseRows(diff.text)), [diff]);
+  const stats = diffStats(diffRows);
+  const diffBody =
+    diff === undefined || view !== "diff" ? null : diffRows.length === 0 ? (
+      <div class="preview-note">没有可显示的改动行</div>
+    ) : (
+      <div class="preview-diff">
+        <DiffView rows={diffRows} lang={lang} layout={layout} />
+      </div>
+    );
+
+  const body = diffBody ?? (
     preview === null ? (
       <div class="preview-note">读取中…</div>
     ) : preview.kind === "error" ? (
@@ -152,11 +172,22 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
       <div class="preview-md">
         <MarkdownPreview html={html} path={absPath} onOpenFile={openPreview} />
       </div>
-    );
+    )
+  );
 
   const note =
     preview?.kind === "text" && preview.truncated === "bytes" ? "已截断：只显示前 1 MB" : null;
-  const foot =
+  const diffFoot =
+    diff === undefined || view !== "diff" ? null : (
+      <div class="preview-foot">
+        <span class="preview-meta">
+          <span class="stat-add">+{stats.added}</span> <span class="stat-del">−{stats.removed}</span>
+          {" · "}
+          {diff.label}
+        </span>
+      </div>
+    );
+  const contentFoot =
     preview !== null && preview.kind !== "error" ? (
       <div class="preview-foot">
         {preview.kind === "text" ? (
@@ -172,6 +203,7 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
         {note !== null ? <span class="preview-truncated">{note}</span> : null}
       </div>
     ) : null;
+  const foot = diffFoot ?? contentFoot;
 
   return (
     <section class="side-section preview-section" aria-label="文件预览">
@@ -181,7 +213,18 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
         </button>
         <FileIcon path={request.path} theme={theme} />
         <PathLabel dir={parts.dir} name={parts.name} title={request.path} />
-        {markdown ? (
+        {diff === undefined ? null : (
+          <div class="preview-view-toggle">
+            <button class={view === "diff" ? "active" : ""} title={diff.label} onClick={() => setView("diff")}>
+              改动
+            </button>
+            <button class={view === "file" ? "active" : ""} title="文件当前内容" onClick={() => setView("file")}>
+              文件
+            </button>
+          </div>
+        )}
+        {/* Markdown's own toggle is the content view's business only. */}
+        {markdown && view === "file" ? (
           <div class="preview-view-toggle">
             <button
               class={mdView === "render" ? "active" : ""}

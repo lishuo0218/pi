@@ -5,7 +5,8 @@
 import type { WebSocketServer, WebSocket } from "ws";
 import { resolve, sep } from "node:path";
 import type { ProtocolRecord } from "./pi-process.ts";
-import { deleteToRecycleBin, type SessionGroup } from "./sessions.ts";
+import { type SessionGroup } from "./sessions.ts";
+import { recyclePath } from "./recycle-bin.ts";
 import { listPins, removePin, togglePin } from "./pins.ts";
 import { pickDirectory } from "./pick-dir.ts";
 import { deleteModel, parseDraft, readModelsConfig, saveModel } from "./models.ts";
@@ -201,7 +202,7 @@ export function wireClient(ws: WebSocket, ctx: ClientContext): void {
         }
         replyFrom("bridge_delete_session", record.id, async () => {
           await ctx.stopSession(target);
-          await deleteToRecycleBin(target);
+          await recyclePath(target, false);
           // A deleted session can no longer be pinned.
           await removePin(target);
           return null;

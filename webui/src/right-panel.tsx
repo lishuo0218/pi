@@ -1,8 +1,9 @@
 // Right side panel: the agent's ToDo checklist on top, a browser for the
-// running pi's working directory below. Both are read-only views; the ToDo list
-// is rebuilt from stores on every session switch or page reload, the file
-// browser reads directories from the bridge on demand. Opening a file takes the
-// whole panel over, and the panel's left edge then resizes it.
+// running pi's working directory below. The file browser is read-only apart from
+// its row menu (rename, create, delete to the recycle bin); the ToDo list is
+// rebuilt from stores on every session switch or page reload, the file browser
+// reads directories from the bridge on demand. Opening a file takes the whole
+// panel over, and the panel's left edge then resizes it.
 import { useEffect, useState } from "preact/hooks";
 import { useSyncExternalStore } from "preact/compat";
 import type { JSX } from "preact";
@@ -25,6 +26,7 @@ export function RightPanel({
   theme,
   onBack,
   onClose,
+  onToast,
 }: {
   todo: TodoStore;
   /** File open in the panel, or null for the ToDo and file tree view. */
@@ -35,6 +37,8 @@ export function RightPanel({
   onBack: () => void;
   /** Hides the whole right panel. */
   onClose: () => void;
+  /** Shown when a file-tree menu action fails. */
+  onToast?: (text: string, err?: boolean) => void;
 }): JSX.Element {
   const todoVersion = useSyncExternalStore(
     (cb) => todo.subscribe(cb),
@@ -89,7 +93,7 @@ export function RightPanel({
             </ul>
           )}
         </section>
-        <FileTree cwd={cwd} theme={theme} />
+        <FileTree cwd={cwd} theme={theme} onToast={onToast} />
       </div>
     </aside>
   );

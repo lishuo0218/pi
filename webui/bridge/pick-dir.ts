@@ -1,5 +1,5 @@
 // Native folder picker for the web UI's new-session dialog: Windows
-// FolderBrowserDialog via PowerShell (same mechanism as deleteToRecycleBin).
+// FolderBrowserDialog via PowerShell (same mechanism as recyclePath).
 // The browser cannot supply an absolute path, so the bridge shows the dialog.
 // Resolves null when the user cancels or picks something unusable.
 import { execFile } from "node:child_process";

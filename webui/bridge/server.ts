@@ -19,6 +19,7 @@ import { serveStatic } from "./static-server.ts";
 import { handleEditPreview, readJsonBody } from "./edit-preview.ts";
 import { handleListDir } from "./list-dir.ts";
 import { handleFilePreview } from "./file-preview.ts";
+import { handleFileOps } from "./file-ops.ts";
 import { handleGit } from "./git/index.ts";
 import { handleGitDraftStream } from "./git/draft.ts";
 import { handleGitEvents } from "./git/events.ts";
@@ -55,6 +56,8 @@ function localPosts(piPath: string): Record<string, (body: unknown, cwd: string)
     "/api/edit-preview": handleEditPreview,
     "/api/list-dir": handleListDir,
     "/api/file-preview": handleFilePreview,
+    // The file tree's writes: create, rename, recycle-bin delete and reveal.
+    "/api/file-ops": handleFileOps,
     // The commit-message draft spawns this same pi executable, one-shot.
     "/api/git": (body, cwd) => handleGit(body, cwd, piPath),
   };

@@ -1,6 +1,7 @@
 // The files the agent changed in one turn, kept at the end of that turn in the
 // stream. Collapsed by default to a single line: file count plus the lines this
-// turn added and removed; expanding lists each file with its own counts.
+// turn added and removed; expanding lists each file with its own counts. A row
+// opens the preview column on that file's changes for this turn.
 // The open flag is owned by the message stream (keyed by turn index): the
 // running turn's card moves to a new host unit on every streamed row, so
 // instance state here would collapse it while the model is still working.
@@ -10,6 +11,7 @@ import { IconChevron } from "./icons";
 import { PathLabel, relativeToCwd, splitPath } from "./path-label";
 import { FileIcon } from "./file-icon";
 import { Collapse } from "./collapse";
+import { openPreview } from "./preview-target";
 import type { Theme } from "./theme";
 
 /** "+N −M" badges; a zero count on either side is left out. */
@@ -55,11 +57,19 @@ export function TurnFilesCard({
           {turn.files.map((file) => {
             const shown = relativeToCwd(file.path, cwd) ?? file.path;
             const { dir, name } = splitPath(shown);
+            // A still-running edit has no diff yet: open the content instead.
+            const diff = file.diff === "" ? undefined : { text: file.diff, label: "本轮改动" };
             return (
-              <li key={file.path} class="file-item">
-                <FileIcon path={file.path} theme={theme} />
-                <PathLabel dir={dir} name={name} title={file.path} />
-                <LineStats added={file.added} removed={file.removed} />
+              <li key={file.path}>
+                <button
+                  class="file-item"
+                  title={diff === undefined ? `预览 ${file.path}` : `在预览中查看本轮的改动：${file.path}`}
+                  onClick={() => openPreview(file.path, diff)}
+                >
+                  <FileIcon path={file.path} theme={theme} />
+                  <PathLabel dir={dir} name={name} title={file.path} />
+                  <LineStats added={file.added} removed={file.removed} />
+                </button>
               </li>
             );
           })}

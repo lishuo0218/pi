@@ -5,89 +5,20 @@
 // arguments still stream), the bridge computes a preview diff from the call args
 // and the card shows it as-is; when that preview is unavailable the card falls
 // back to a diff of the call's own texts, marked as an estimate. The
-// authoritative result diff replaces it seamlessly.
+// authoritative result diff replaces it seamlessly. The bar's preview button
+// opens the same diff in the right column, with the file content one click away.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import type { ToolExecution } from "./tool-store";
 import { getDiffLayout, onDiffLayoutChange, setDiffLayout, type DiffLayout } from "./diff-layout";
 import { getPiCwd, onPiCwdChange } from "./pi-cwd";
-import { diffWords, formatLineDiff, type WordSeg } from "./diff-engine";
-import { langForPath, lineHtml } from "./highlight";
+import { formatLineDiff } from "./diff-engine";
+import { langForPath } from "./highlight";
 import { PathLabel, relativeToCwd, splitPath, toolPathArg } from "./path-label";
 import { IconColumns, IconEdit, IconEye } from "./icons";
 import { Collapse } from "./collapse";
 import { openPreview } from "./preview-target";
-
-type Row =
-  | { kind: "skip" }
-  | { kind: "ctx"; num: string; text: string }
-  | { kind: "del"; num: string; text: string }
-  | { kind: "add"; num: string; text: string };
-
-type CtxRow = Extract<Row, { kind: "ctx" }>;
-type DelRow = Extract<Row, { kind: "del" }>;
-type AddRow = Extract<Row, { kind: "add" }>;
-
-type Group =
-  | { kind: "skip" }
-  | { kind: "ctx"; row: CtxRow }
-  | { kind: "pair"; del: DelRow; add: AddRow }
-  | { kind: "del"; row: DelRow }
-  | { kind: "add"; row: AddRow };
-
-/** Parse pi's display diff (sign + padded line number + content) into rows. */
-export function parseRows(diff: string): Row[] {
-  const rows: Row[] = [];
-  for (const line of diff.split("\n")) {
-    if (line === "") continue; // trailing-newline artifact
-    if (/^ *\.\.\. *$/.test(line)) {
-      rows.push({ kind: "skip" });
-      continue;
-    }
-    const sign = line[0] ?? " ";
-    const rest = line.slice(1);
-    const match = /^ *(\d+) (.*)$/.exec(rest);
-    const num = match ? match[1]! : "";
-    const text = match ? match[2]! : rest;
-    const kind = sign === "+" ? "add" : sign === "-" ? "del" : "ctx";
-    rows.push({ kind, num, text });
-  }
-  return rows;
-}
-
-/**
- * Pair consecutive del/add runs index by index so word highlight has a
- * counterpart; surplus rows stay single. Skip rows surface as-is.
- */
-export function pairRows(rows: Row[]): Group[] {
-  const groups: Group[] = [];
-  let dels: DelRow[] = [];
-  let adds: AddRow[] = [];
-  const flush = (): void => {
-    const pairs = Math.min(dels.length, adds.length);
-    for (let i = 0; i < pairs; i++) groups.push({ kind: "pair", del: dels[i]!, add: adds[i]! });
-    for (let i = pairs; i < dels.length; i++) groups.push({ kind: "del", row: dels[i]! });
-    for (let i = pairs; i < adds.length; i++) groups.push({ kind: "add", row: adds[i]! });
-    dels = [];
-    adds = [];
-  };
-  for (const row of rows) {
-    if (row.kind === "del") {
-      if (adds.length > 0) flush();
-      dels.push(row);
-    } else if (row.kind === "add") {
-      adds.push(row);
-    } else if (row.kind === "skip") {
-      flush();
-      groups.push({ kind: "skip" });
-    } else {
-      flush();
-      groups.push({ kind: "ctx", row });
-    }
-  }
-  flush();
-  return groups;
-}
+import { DiffView, diffStats, parseRows } from "./diff-view";
 
 /** Cards the user explicitly collapsed stay collapsed across state updates. */
 const collapsedIds = new Set<string>();
@@ -152,139 +83,6 @@ function argsDiff(request: PreviewRequest): string {
   return formatLineDiff(oldText, newText, 2);
 }
 
-function DiffLine({ kind, num, html }: { kind: "ctx" | "del" | "add"; num: string; html: string }): JSX.Element {
-  return (
-    <div class={`diff-line ${kind}`}>
-      <span class="diff-num">{num}</span>
-      <span class="diff-code" dangerouslySetInnerHTML={{ __html: html }} />
-    </div>
-  );
-}
-
-function UnifiedView({
-  groups,
-  lang,
-  wordSegs,
-  scrollRef,
-}: {
-  groups: Group[];
-  lang: string | undefined;
-  wordSegs: Map<Row, [WordSeg[], WordSeg[]] | null>;
-  scrollRef: (el: HTMLDivElement | null) => void;
-}): JSX.Element {
-  return (
-    <div class="edit-diff" ref={scrollRef}>
-      {groups.map((group, i) => {
-        if (group.kind === "skip") return <div key={i} class="diff-skip">⋯</div>;
-        if (group.kind === "ctx") {
-          return <DiffLine key={i} kind="ctx" num={group.row.num} html={lineHtml(group.row.text, lang, null, null)} />;
-        }
-        if (group.kind === "del") {
-          return <DiffLine key={`${i}d`} kind="del" num={group.row.num} html={lineHtml(group.row.text, lang, null, null)} />;
-        }
-        if (group.kind === "add") {
-          return <DiffLine key={`${i}a`} kind="add" num={group.row.num} html={lineHtml(group.row.text, lang, null, null)} />;
-        }
-        const segs = wordSegs.get(group.del) ?? null;
-        return [
-          <DiffLine key={`${i}d`} kind="del" num={group.del.num} html={lineHtml(group.del.text, lang, segs?.[0] ?? null, "del")} />,
-          <DiffLine key={`${i}a`} kind="add" num={group.add.num} html={lineHtml(group.add.text, lang, segs?.[1] ?? null, "add")} />,
-        ];
-      })}
-    </div>
-  );
-}
-
-/** Horizontal scroll of one side follows the other (kept within its max). */
-function syncScroll(e: JSX.TargetedEvent<HTMLDivElement>): void {
-  const cell = e.currentTarget as HTMLDivElement;
-  const row = cell.parentElement;
-  if (!row) return;
-  const partner = [...row.querySelectorAll<HTMLDivElement>(".edit-cell")].find((c) => c !== cell);
-  if (partner) partner.scrollLeft = Math.min(cell.scrollLeft, partner.scrollWidth - partner.clientWidth);
-}
-
-function SplitView({
-  groups,
-  lang,
-  wordSegs,
-  scrollRef,
-}: {
-  groups: Group[];
-  lang: string | undefined;
-  wordSegs: Map<Row, [WordSeg[], WordSeg[]] | null>;
-  scrollRef: (el: HTMLDivElement | null) => void;
-}): JSX.Element {
-  // The display diff numbers context rows on the old side only; the right
-  // cell needs the new-side number = old number + net lines added so far.
-  // A skip hides equal numbers of old and new lines, so it leaves shift alone.
-  const rowsRendered: JSX.Element[] = [];
-  let shift = 0;
-  for (let i = 0; i < groups.length; i++) {
-    const group = groups[i]!;
-    if (group.kind === "skip") {
-      rowsRendered.push(<div key={i} class="diff-skip">⋯</div>);
-      continue;
-    }
-    if (group.kind === "ctx") {
-      const html = lineHtml(group.row.text, lang, null, null);
-      rowsRendered.push(
-        <div key={i} class="edit-split-row">
-          <div class="edit-cell" onScroll={syncScroll}>
-            <DiffLine kind="ctx" num={group.row.num} html={html} />
-          </div>
-          <div class="edit-cell" onScroll={syncScroll}>
-            <DiffLine kind="ctx" num={String(Number(group.row.num) + shift)} html={html} />
-          </div>
-        </div>,
-      );
-      continue;
-    }
-    if (group.kind === "del") {
-      const html = lineHtml(group.row.text, lang, null, null);
-      rowsRendered.push(
-        <div key={i} class="edit-split-row">
-          <div class="edit-cell" onScroll={syncScroll}>
-            <DiffLine kind="del" num={group.row.num} html={html} />
-          </div>
-          <div class="edit-cell empty" />
-        </div>,
-      );
-      shift--;
-      continue;
-    }
-    if (group.kind === "add") {
-      const html = lineHtml(group.row.text, lang, null, null);
-      rowsRendered.push(
-        <div key={i} class="edit-split-row">
-          <div class="edit-cell empty" />
-          <div class="edit-cell" onScroll={syncScroll}>
-            <DiffLine kind="add" num={group.row.num} html={html} />
-          </div>
-        </div>,
-      );
-      shift++;
-      continue;
-    }
-    const segs = wordSegs.get(group.del) ?? null;
-    rowsRendered.push(
-      <div key={i} class="edit-split-row">
-        <div class="edit-cell" onScroll={syncScroll}>
-          <DiffLine kind="del" num={group.del.num} html={lineHtml(group.del.text, lang, segs?.[0] ?? null, "del")} />
-        </div>
-        <div class="edit-cell" onScroll={syncScroll}>
-          <DiffLine kind="add" num={group.add.num} html={lineHtml(group.add.text, lang, segs?.[1] ?? null, "add")} />
-        </div>
-      </div>,
-    );
-  }
-  return (
-    <div class="edit-diff split" ref={scrollRef}>
-      {rowsRendered}
-    </div>
-  );
-}
-
 export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
   const running = exec.state === "running";
   const isError = exec.isError;
@@ -311,24 +109,8 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
   }, [running, exec.diff, request, exec.toolCallId]);
 
   const diff = exec.diff ?? (running ? preview : undefined);
-  const rows = useMemo(() => (diff !== undefined ? parseRows(diff) : []), [diff]);
-  const groups = useMemo(() => pairRows(rows), [rows]);
-  const stats = useMemo(() => {
-    let adds = 0;
-    let dels = 0;
-    for (const row of rows) {
-      if (row.kind === "add") adds++;
-      else if (row.kind === "del") dels++;
-    }
-    return { adds, dels };
-  }, [rows]);
-  const wordSegs = useMemo(() => {
-    const map = new Map<Row, [WordSeg[], WordSeg[]] | null>();
-    for (const group of groups) {
-      if (group.kind === "pair") map.set(group.del, diffWords(group.del.text, group.add.text));
-    }
-    return map;
-  }, [groups]);
+  const rows = useMemo(() => (diff === undefined ? [] : parseRows(diff)), [diff]);
+  const stats = useMemo(() => diffStats(rows), [rows]);
   const [cwd, setCwdState] = useState<string | null>(getPiCwd);
   useEffect(() => onPiCwdChange(() => setCwdState(getPiCwd())), []);
   const meta = useMemo(() => {
@@ -377,10 +159,10 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
             <span class="file-name">{exec.toolName || "edit"}</span>
           </span>
         )}
-        {stats.adds + stats.dels > 0 ? (
+        {stats.added + stats.removed > 0 ? (
           <span class="edit-stats">
-            <span class="stat-add">+{stats.adds}</span>
-            <span class="stat-del">−{stats.dels}</span>
+            <span class="stat-add">+{stats.added}</span>
+            <span class="stat-del">−{stats.removed}</span>
           </span>
         ) : null}
         {running && estimated ? (
@@ -395,10 +177,17 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
         {meta.raw ? (
           <button
             class="edit-layout"
-            title="预览该文件"
+            title={diff === undefined ? "预览该文件" : "预览这次改动"}
             onClick={(e) => {
               e.stopPropagation();
-              openPreview(meta.raw);
+              // The preview shows what the card shows: an estimate while the
+              // call still runs, pi's own diff once it returned.
+              openPreview(
+                meta.raw,
+                diff === undefined
+                  ? undefined
+                  : { text: diff, label: estimated ? "本次改动（按调用参数估算）" : "本次改动" },
+              );
             }}
           >
             <IconEye size={12} />
@@ -418,10 +207,13 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
       </div>
       {isError && exec.resultText ? <div class="edit-error">{exec.resultText}</div> : null}
       <Collapse open={open && diff !== undefined}>
-        {diff === undefined ? null : layout === "split" ? (
-          <SplitView groups={groups} lang={meta.lang} wordSegs={wordSegs} scrollRef={(el) => (diffRef.current = el)} />
-        ) : (
-          <UnifiedView groups={groups} lang={meta.lang} wordSegs={wordSegs} scrollRef={(el) => (diffRef.current = el)} />
+        {diff === undefined ? null : (
+          <DiffView
+            rows={rows}
+            lang={meta.lang}
+            layout={layout}
+            scrollRef={(el) => (diffRef.current = el)}
+          />
         )}
       </Collapse>
     </div>
