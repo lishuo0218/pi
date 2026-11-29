@@ -15,6 +15,7 @@ import { PathLabel, relativeToCwd, splitPath, toolPathArg } from "./path-label";
 import { getPiCwd, onPiCwdChange } from "./pi-cwd";
 import { IconEdit } from "./icons";
 import { Collapse } from "./collapse";
+import { buttonA11y } from "./a11y";
 
 /** Trailing blank lines are not written content; pi trims them in its own view. */
 function writtenLines(content: string): string[] {
@@ -45,7 +46,7 @@ export function WriteCard({ exec }: { exec: ToolExecution }): JSX.Element {
   const size = useMemo(() => new TextEncoder().encode(content).length, [content]);
   return (
     <div class={`edit-card write-card ${running ? "running" : exec.isError ? "error" : "done"}${open ? " open" : ""}`}>
-      <div class="edit-bar" onClick={() => setOpen(!open)}>
+      <div class="edit-bar" onClick={() => setOpen(!open)} {...buttonA11y(() => setOpen(!open))} aria-expanded={open}>
         {running ? <span class="spinner" /> : null}
         <IconEdit size={13} />
         {path.raw ? (

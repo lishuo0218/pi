@@ -67,7 +67,7 @@ export function CodeViewer({ lines, lang, wrap, onWrapChange, initialFind = fals
   }, [hits]);
 
   const activeIndex = hits.length === 0 ? 0 : Math.min(current, hits.length - 1);
-  const virtual = useVirtualLines(lines.length, wrap, LINE_HEIGHT);
+  const virtual = useVirtualLines(lines.length, wrap, LINE_HEIGHT, lines);
 
   useEffect(() => {
     const hit = hits[activeIndex];
@@ -97,6 +97,9 @@ export function CodeViewer({ lines, lang, wrap, onWrapChange, initialFind = fals
         return;
       }
       if (event.key === "Enter") {
+        // Only the find input's Enter steps: the same chord elsewhere on the
+        // page (the composer, a dialog button) is not ours to swallow.
+        if (event.target !== inputRef.current) return;
         event.preventDefault();
         step(event.shiftKey ? -1 : 1);
       }
@@ -155,6 +158,7 @@ export function CodeViewer({ lines, lang, wrap, onWrapChange, initialFind = fals
           <button
             class="viewer-btn"
             title="关闭查找（Esc）"
+            aria-label="关闭查找"
             onClick={() => {
               setFindOpen(false);
               setQuery("");

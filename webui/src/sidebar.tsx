@@ -745,12 +745,21 @@ export function Sidebar({
  */
 function startResize(event: JSX.TargetedPointerEvent<HTMLDivElement>): void {
   event.preventDefault();
+  // Pointer capture keeps the drag alive when the pointer leaves the 6px strip,
+  // and pointercancel (OS gesture, device unplug) ends it like a release so the
+  // window listeners never pile up on repeated drags.
+  const handle = event.currentTarget;
+  const pointerId = event.pointerId;
+  handle.setPointerCapture(pointerId);
   const move = (moveEvent: PointerEvent): void => setSidebarWidth(moveEvent.clientX);
-  const up = (): void => {
+  const end = (): void => {
     window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
     saveSidebarWidth();
   };
   window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", up);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
 }

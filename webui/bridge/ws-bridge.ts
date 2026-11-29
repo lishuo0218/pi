@@ -3,9 +3,9 @@
 // lifecycle records and bridge_* commands handled locally). Slow WS consumers
 // buffer; the pi side is always drained.
 import type { WebSocketServer, WebSocket } from "ws";
-import { resolve, sep } from "node:path";
 import type { ProtocolRecord } from "./pi-process.ts";
 import { type SessionGroup } from "./sessions.ts";
+import { scopedSessionFile } from "./session-path.ts";
 import { recyclePath } from "./recycle-bin.ts";
 import { listPins, removePin, togglePin } from "./pins.ts";
 import { pickDirectory } from "./pick-dir.ts";
@@ -173,14 +173,11 @@ export function wireClient(ws: WebSocket, ctx: ClientContext): void {
         return;
       }
       case "bridge_toggle_pin": {
-        const root = resolve(ctx.sessionsRoot());
-        const target = typeof record.path === "string" ? resolve(record.path) : "";
-        const allowed = target.endsWith(".jsonl") && target.startsWith(root + sep);
-        if (!allowed) {
-          reply({ command: "bridge_toggle_pin", id: record.id, success: false, error: "路径不在会话目录内" });
-          return;
-        }
-        replyFrom("bridge_toggle_pin", record.id, async () => ({ pinned: await togglePin(target) }));
+        replyFrom("bridge_toggle_pin", record.id, async () => {
+          const target = await scopedSessionFile(ctx.sessionsRoot(), record.path);
+          if (target.kind === "error") throw new Error(target.error);
+          return { pinned: await togglePin(target.path) };
+        });
         return;
       }
       case "bridge_pick_dir": {
@@ -193,18 +190,13 @@ export function wireClient(ws: WebSocket, ctx: ClientContext): void {
         // root are deletable, and they go to the recycle bin. The runtime
         // holding the file is stopped first: Windows cannot delete an open
         // file, and a deleted session cannot keep running.
-        const root = resolve(ctx.sessionsRoot());
-        const target = typeof record.path === "string" ? resolve(record.path) : "";
-        const allowed = target.endsWith(".jsonl") && target.startsWith(root + sep);
-        if (!allowed) {
-          reply({ command: "bridge_delete_session", id: record.id, success: false, error: "路径不在会话目录内" });
-          return;
-        }
         replyFrom("bridge_delete_session", record.id, async () => {
-          await ctx.stopSession(target);
-          await recyclePath(target, false);
+          const target = await scopedSessionFile(ctx.sessionsRoot(), record.path);
+          if (target.kind === "error") throw new Error(target.error);
+          await ctx.stopSession(target.path);
+          await recyclePath(target.path, false);
           // A deleted session can no longer be pinned.
-          await removePin(target);
+          await removePin(target.path);
           return null;
         });
         return;

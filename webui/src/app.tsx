@@ -1,52 +1,35 @@
-// Root app (M3): M1/M2 features plus session panel (F-20/F-21), fork
-// (F-21), slash command autocomplete (F-22), extension UI mapping (F-23),
-// bash panel (F-24), Git drawer, compaction + context usage (F-25), retry
-// banner (F-26), full-screen Git view (F-29). The composer is a rich draft:
-// paths dragged out of the file tree land in it as chips.
+// Root app (M3): M1/M2 features plus session panel (F-20/F-21), fork (F-21),
+// slash command autocomplete (F-22), extension UI mapping (F-23), bash panel
+// (F-24), Git drawer, compaction + context usage (F-25), retry banner (F-26),
+// full-screen Git view (F-29). The shell owns the connection, every command and
+// the page layout; the top bar, transcript, composer and notices draw their own
+// part of it.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useSyncExternalStore } from "preact/compat";
-import { Fragment, type JSX } from "preact";
-import { RpcConnection, type ConnState } from "./rpc-connection";
-import { SessionStore, type StreamRow } from "./session-store";
-import { ToolStore } from "./tool-store";
-import { TodoStore } from "./todo-store";
+import type { JSX } from "preact";
+import type { ConnState } from "./rpc-connection";
 import { bindRecords, type Disposition, type RetryInfo, type RunPhase } from "./record-binder";
-import { MessageView, textOf } from "./messages";
-import { turnPreview } from "./turn-preview";
+import { store, todo, tools, conn } from "./stores";
+import { applyMessages } from "./session-snapshot";
 import { ExtensionDialog, StatusChips, WidgetArea } from "./extension-ui";
 import { Sidebar } from "./sidebar";
 import { RightPanel } from "./right-panel";
 import { getPreviewWidth, onPreviewWidthChange } from "./panel-width";
 import { getSidebarWidth, onSidebarWidthChange } from "./sidebar-width";
 import { closePreview, getPreviewRequest, onPreviewChange } from "./preview-target";
-import { Logo } from "./logo";
-import { IconArrowUp, IconGit, IconImage, IconMenu, IconMoon, IconStop, IconSun, IconColumns } from "./icons";
 import { GitView } from "./git/git-view";
-import { sessionFiles } from "./session-files";
 import { droppedMessages } from "./session-history";
-import { duplicateBashRows, renderedRows } from "./stream-rows";
-import { groupActivities } from "./activity-groups";
-import { ActivityGroup } from "./activity-group";
-import { TurnFilesCard } from "./turn-files-card";
 import { ModelDeleteDialog, ModelEditor } from "./model-editor";
 import { getPiCwd } from "./pi-cwd";
-import { carriesPath, PATH_DRAG_TYPE } from "./path-drag";
-import {
-  chipPaths,
-  clearDraft,
-  draftText,
-  insertDraftChip,
-  insertDraftText,
-  setDraftText,
-} from "./rich-draft";
-import { rememberSentChips } from "./user-chips";
-import { ModelPicker } from "./model-picker";
 import { setPiCwd as reportPiCwd } from "./pi-cwd";
 import { initTheme, toggleTheme, watchSystemTheme, type Theme } from "./theme";
 import { DEFAULT_KEYBINDINGS, matchesKey } from "./keybindings";
+import { Topbar, type ContextUsage } from "./topbar";
+import { MessageStream } from "./message-stream";
+import { Composer, type DeliveryMode } from "./composer";
+import { ProblemBanner, QueueBar, RetryBanner } from "./banners";
 import type {
   AgentMessage,
-  AssistantMessage,
   CommandInfo,
   ExtensionUiDialog,
   ExtensionUiResponse,
@@ -55,66 +38,13 @@ import type {
   ModelEntry,
   ModelsConfigSnapshot,
   SessionEntryRecord,
-  ToolResultMessage,
-  UserMessage,
 } from "./protocol";
 
-const store = new SessionStore();
-const tools = new ToolStore();
-const todo = new TodoStore();
-const conn = new RpcConnection();
-
 type ThinkingLevels = { levels: string[] } | null;
-type ContextUsage = { tokens: number; contextWindow: number; percent: number } | null;
-
-type Attachment = { id: number; data: string; mimeType: string; previewUrl: string };
-let attachSeq = 0;
+type SessionTotals = { input: number; output: number; cost: number } | null;
 
 /** A dialog belongs to the session attached when it arrived (see respondUi). */
 type QueuedDialog = ExtensionUiDialog & { sessionFile: string | null };
-
-/** Files a tool call that no user row can place (pre-compaction history). */
-const ORPHAN_TURN = { index: 0, timestamp: 0, preview: "" };
-
-/** Tool-call args of a message list, by toolCallId (toolResults carry none). */
-function callArgsOf(messages: AgentMessage[]): Map<string, Record<string, unknown>> {
-  const callArgs = new Map<string, Record<string, unknown>>();
-  for (const message of messages) {
-    if (message.role !== "assistant") continue;
-    for (const block of (message as AssistantMessage).content ?? []) {
-      if (block.type !== "toolCall") continue;
-      const args = block.arguments;
-      if (args && typeof args === "object" && !Array.isArray(args)) {
-        callArgs.set(block.id, args as Record<string, unknown>);
-      }
-    }
-  }
-  return callArgs;
-}
-
-/**
- * Apply a get_messages snapshot to the stores: turn grouping (the same count as
- * the live binder, so file cards keep their turn), tool cards from the
- * toolResult messages plus the assistant call args, the checklist, and the
- * rows. Leaves the live queue untouched; rehydration re-applies it.
- */
-function applyMessages(messages: AgentMessage[]): void {
-  tools.beginHydrate();
-  const callArgs = callArgsOf(messages);
-  for (const message of messages) {
-    if (message.role === "user") {
-      const user = message as UserMessage;
-      tools.beginTurn(user.timestamp, turnPreview(user.content));
-    } else if (message.role === "toolResult") {
-      const result = message as ToolResultMessage;
-      tools.addFromToolResult(result, callArgs.get(result.toolCallId) ?? {});
-      if (result.toolName === "todo") {
-        todo.setFromDetails((result as unknown as { details?: Record<string, unknown> }).details);
-      }
-    }
-  }
-  store.hydrate(messages, store.state);
-}
 
 function wsUrl(): string {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -153,7 +83,7 @@ export function App(): JSX.Element {
   const [widgets, setWidgets] = useState(new Map<string, { lines: string[]; placement: string }>());
   const [retry, setRetry] = useState<RetryInfo | null>(null);
   const [contextUsage, setContextUsage] = useState<ContextUsage>(null);
-  const [sessionTotals, setSessionTotals] = useState<{ input: number; output: number; cost: number } | null>(null);
+  const [sessionTotals, setSessionTotals] = useState<SessionTotals>(null);
   const [showGit, setShowGit] = useState(false);
   const [todoOpen, setTodoOpen] = useState(true);
   // The panel's file preview is opened from leaf components (file tree, tool
@@ -178,6 +108,16 @@ export function App(): JSX.Element {
   const streamEndSeq = useRef(0);
   /** Generation of the running rehydrate; older snapshots are discarded. */
   const rehydrateSeq = useRef(0);
+  // Read by the mount effect and the key handler, which are registered before
+  // the state they read can be seen: the ref is the value at call time.
+  const connStateRef = useRef<ConnState>("connecting");
+  connStateRef.current = connState;
+  const piExitedRef = useRef(false);
+  piExitedRef.current = piExited !== null;
+  const runningRef = useRef(false);
+  runningRef.current = runPhase !== "idle";
+  const readOnlyRef = useRef(false);
+  readOnlyRef.current = readOnly;
 
   // The stream/composer/banners shift left by this var when the sidebar shows.
   useLayoutEffect(() => {
@@ -551,15 +491,12 @@ export function App(): JSX.Element {
     };
   }, []);
 
-  // Keep a ref of conn state for the hydration promise above.
-  const connStateRef = useRef<ConnState>("connecting");
-  connStateRef.current = connState;
-  const piExitedRef = useRef(false);
-  piExitedRef.current = piExited !== null;
-
   // Esc aborts a run (M4 keybinding), unless a modal is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      // Another layer handled this Escape (Git panel close, find bar, diff
+      // overlay); aborting the run on top of that was never the intent.
+      if (e.defaultPrevented) return;
       if (dialog || modelEditor !== null || modelToDelete !== null) return;
       if (runningRef.current && !readOnlyRef.current && matchesKey(e, DEFAULT_KEYBINDINGS.abort)) {
         e.preventDefault();
@@ -570,16 +507,15 @@ export function App(): JSX.Element {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [dialog, modelEditor, modelToDelete]);
-  const runningRef = useRef(false);
-  runningRef.current = runPhase !== "idle";
-  const readOnlyRef = useRef(false);
-  readOnlyRef.current = readOnly;
 
   const running = runPhase !== "idle";
   const state = store.state;
   // The queue texts are pi-internal: before the first queue_update the bar
   // shows the count get_state reported, so a reload keeps it visible.
   const queueCount = tools.pendingCount ?? tools.steering.length + tools.followUp.length;
+  // Both subscriptions exist for their re-render, not their value: the queue
+  // bar and the session name are read from the stores during render, so the
+  // shell has to re-render when either store changes.
   void version;
   void toolVersion;
 
@@ -640,6 +576,42 @@ export function App(): JSX.Element {
     dropDialog();
   };
 
+  const send = async (
+    mode: DeliveryMode,
+    text: string,
+    images: { data: string; mimeType: string }[],
+  ): Promise<void> => {
+    // steer/followUp are dedicated commands valid while running (F-16);
+    // queue mode is the plain prompt (pi queues it during a run).
+    if (mode === "steer" && running) {
+      const res = await conn.command({
+        type: "steer",
+        message: text,
+        ...(images.length > 0 ? { images } : {}),
+      });
+      if (!res.success) pushToast(res.error ?? "插话失败", true);
+      return;
+    }
+    if (mode === "followUp" && running) {
+      const res = await conn.command({
+        type: "follow_up",
+        message: text,
+        ...(images.length > 0 ? { images } : {}),
+      });
+      if (!res.success) pushToast(res.error ?? "排队失败", true);
+      return;
+    }
+    // prompt without streamingBehavior errors while pi is streaming
+    // (rpc-commands.md), so queue mode must declare followUp then.
+    const res = await conn.command({
+      type: "prompt",
+      message: text,
+      ...(running ? { streamingBehavior: "followUp" } : {}),
+      ...(images.length > 0 ? { images } : {}),
+    });
+    if (!res.success) pushToast(res.error ?? "发送失败", true);
+  };
+
   return (
     <>
       <Topbar
@@ -647,9 +619,7 @@ export function App(): JSX.Element {
         running={running}
         compacting={compacting}
         sessionName={state.sessionName}
-        sessionCost={sessionTotals
-          ? `↑${fmtTokens(sessionTotals.input)} ↓${fmtTokens(sessionTotals.output)} · $${sessionTotals.cost.toFixed(4)}`
-          : null}
+        sessionTotals={sessionTotals}
         contextUsage={contextUsage}
         onCompact={async () => {
           const res = await conn.command({ type: "compact" });
@@ -680,15 +650,14 @@ export function App(): JSX.Element {
         onFork={(text, occurrence) => void forkFrom(text, occurrence)}
       />
       {piError ? (
-        <div class="retry-banner crash">pi 未能启动：{piError}（请检查 bridge 日志后刷新）</div>
+        <ProblemBanner>{`pi 未能启动：${piError}（请检查 bridge 日志后刷新）`}</ProblemBanner>
       ) : null}
       {piExited ? (
-        <div class="retry-banner crash">
-          pi 已退出（code {piExited.code ?? "?"}{piExited.signal ? ` · ${piExited.signal}` : ""}），
-          bridge 将自动重启；如未恢复请手动刷新
-        </div>
+        <ProblemBanner>
+          {`pi 已退出（code ${piExited.code ?? "?"}${piExited.signal ? ` · ${piExited.signal}` : ""}），bridge 将自动重启；如未恢复请手动刷新`}
+        </ProblemBanner>
       ) : null}
-      {readOnly ? <div class="retry-banner crash">本页已被新标签页接管，处于只读模式</div> : null}
+      {readOnly ? <ProblemBanner>本页已被新标签页接管，处于只读模式</ProblemBanner> : null}
       {queueCount > 0 ? (
         <QueueBar
           count={queueCount}
@@ -700,19 +669,13 @@ export function App(): JSX.Element {
         />
       ) : null}
       {retry ? (
-        <div class="retry-banner">
-          <span class="spinner" />
-          重试中 ({retry.attempt}/{retry.maxAttempts})：{retry.errorMessage}
-          <button
-            class="queue-clear"
-            onClick={async () => {
-              await conn.command({ type: "abort_retry" });
-              setRetry(null);
-            }}
-          >
-            取消重试
-          </button>
-        </div>
+        <RetryBanner
+          retry={retry}
+          onCancel={async () => {
+            await conn.command({ type: "abort_retry" });
+            setRetry(null);
+          }}
+        />
       ) : null}
       <WidgetArea widgets={widgets} />
       <Composer
@@ -750,37 +713,7 @@ export function App(): JSX.Element {
           setRunPhase("stopping");
           await conn.command({ type: "abort" });
         }}
-        onSendWithMode={async (mode, text, images) => {
-          // steer/followUp are dedicated commands valid while running (F-16);
-          // queue mode is the plain prompt (pi queues it during a run).
-          if (mode === "steer" && running) {
-            const res = await conn.command({
-              type: "steer",
-              message: text,
-              ...(images.length > 0 ? { images } : {}),
-            });
-            if (!res.success) pushToast(res.error ?? "插话失败", true);
-            return;
-          }
-          if (mode === "followUp" && running) {
-            const res = await conn.command({
-              type: "follow_up",
-              message: text,
-              ...(images.length > 0 ? { images } : {}),
-            });
-            if (!res.success) pushToast(res.error ?? "排队失败", true);
-            return;
-          }
-          // prompt without streamingBehavior errors while pi is streaming
-          // (rpc-commands.md), so queue mode must declare followUp then.
-          const res = await conn.command({
-            type: "prompt",
-            message: text,
-            ...(running ? { streamingBehavior: "followUp" } : {}),
-            ...(images.length > 0 ? { images } : {}),
-          });
-          if (!res.success) pushToast(res.error ?? "发送失败", true);
-        }}
+        onSendWithMode={(mode, text, images) => void send(mode, text, images)}
       />
       <StatusChips statuses={statuses} />
       {showGit ? <GitView onClose={() => setShowGit(false)} /> : null}
@@ -836,7 +769,9 @@ export function App(): JSX.Element {
           onConfirm={() => void deleteCustomModel(modelToDelete)}
         />
       )}
-      <div class="toast-stack">
+      {/* Live region: a toast is the only feedback for some actions (a failed
+          copy, a rejected command), so screen readers must announce it. */}
+      <div class="toast-stack" role="status" aria-live="polite" aria-atomic="false">
         {toasts.map((t) => (
           <div key={t.id} class={`toast${t.err ? " err" : ""}`}>
             {t.text}
@@ -844,642 +779,5 @@ export function App(): JSX.Element {
         ))}
       </div>
     </>
-  );
-}
-
-/** Format a token count for display. */
-function fmtTokens(n: number): string {
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
-}
-
-function Topbar(props: {
-  connState: ConnState;
-  running: boolean;
-  compacting: boolean;
-  sessionName: string | null;
-  sessionCost: string | null;
-  contextUsage: ContextUsage;
-  onCompact: () => void;
-  onToggleGit: () => void;
-  gitOpen: boolean;
-  onToggleTheme: () => void;
-  theme: Theme;
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
-  todoOpen: boolean;
-  onToggleTodo: () => void;
-}): JSX.Element {
-  return (
-    <div class="topbar">
-      <button
-        class={`topbar-btn${props.sidebarOpen ? " active" : ""}`}
-        title={props.sidebarOpen ? "收起会话侧栏" : "展开会话侧栏"}
-        onClick={props.onToggleSidebar}
-      >
-        <IconMenu size={14} /> 会话
-      </button>
-      <button
-        class={`topbar-btn${props.todoOpen ? " active" : ""}`}
-        title={props.todoOpen ? "收起 ToDo 与文件侧栏" : "展开 ToDo 与文件侧栏"}
-        onClick={props.onToggleTodo}
-      >
-        <IconColumns size={14} /> ToDo
-      </button>
-      <span class="title">
-        <Logo size={22} />
-        <span class="title-text">{props.sessionName ?? "Pi"}</span>
-      </span>
-      <span
-        class={`status-dot ${props.running ? "running" : "idle"}`}
-        title={props.running ? "运行中" : "空闲"}
-      />
-      {props.compacting ? <span class="ctx-usage" title="正在压缩上下文，请稍候">压缩中…</span> : null}
-      {props.sessionCost ? <span class="session-cost">{props.sessionCost}</span> : null}
-      {props.contextUsage ? (
-        <span
-          class="ctx-usage"
-          title={`${props.contextUsage.tokens} / ${props.contextUsage.contextWindow} tokens`}
-        >
-          上下文 {props.contextUsage.percent}%
-        </span>
-      ) : null}
-      <button class="topbar-btn" title="压缩上下文" onClick={props.onCompact} disabled={props.running}>
-        压缩
-      </button>
-      <button
-        class={`topbar-btn${props.gitOpen ? " active" : ""}`}
-        title={props.gitOpen ? "关闭 Git 视图（Esc）" : "打开 Git 视图"}
-        onClick={props.onToggleGit}
-      >
-        <IconGit size={14} /> Git
-      </button>
-      <button
-        class="topbar-btn"
-        title={props.theme === "dark" ? "切换到亮色" : "切换到暗色"}
-        onClick={props.onToggleTheme}
-      >
-        {props.theme === "dark" ? <IconSun size={14} /> : <IconMoon size={14} />}
-      </button>
-      <span class={`conn-badge${props.connState === "open" ? "" : " off"}`}>
-        {props.connState === "open" ? "已连接" : props.connState === "connecting" ? "连接中…" : "已断开，重连中"}
-      </span>
-    </div>
-  );
-}
-
-function QueueBar({ count, onClear }: { count: number; onClear: () => void }): JSX.Element {
-  return (
-    <div class="queue-bar">
-      <span>队列中 {count} 条消息（运行结束后依次处理）</span>
-      <button class="queue-clear" onClick={onClear}>
-        清空
-      </button>
-    </div>
-  );
-}
-
-function MessageStream({
-  running,
-  theme,
-  onFork,
-}: {
-  running: boolean;
-  theme: Theme;
-  onFork: (text: string, occurrence: number) => void;
-}): JSX.Element {
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [follow, setFollow] = useState(true);
-  // 分区懒渲染 (PRD 性能): only the tail slice is mounted; "加载更早" grows it.
-  const [visibleCount, setVisibleCount] = useState(50);
-  // Open file-card disclosures, keyed by turn index. The open flag cannot live
-  // in the card: the running turn's card moves to a new host unit on every
-  // streamed row, which remounts it and would collapse it under the user.
-  const [openFileTurns, setOpenFileTurns] = useState<Set<number>>(new Set());
-  const toggleFileTurn = (index: number): void => {
-    setOpenFileTurns((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) next.delete(index);
-      else next.add(index);
-      return next;
-    });
-  };
-  // Only rows that draw something may take a slice slot: a hydrated session
-  // has one toolResult row per tool call (rendered as the tool card, not as a
-  // row) plus a system message per tool-set change (never rendered). Counting
-  // them made "还有 N 条" mostly phantom and could slice a turn in half.
-  const visible = renderedRows(store.rows, tools.executions);
-  // A bash tool execution is already rendered as a ToolCard in the assistant
-  // message; pi also writes a bashExecution transcript row for the same run,
-  // so command and output would show twice. Pair them by command text (see
-  // duplicateBashRows); a panel-run bash has no execution and stays visible.
-  const hiddenBashRows = duplicateBashRows(visible, [...tools.executions.values()]);
-  const rows = hiddenBashRows.size === 0 ? visible : visible.filter((row) => !hiddenBashRows.has(row.id));
-  // Rows are not what the stream draws: a run of thinking + bash collapses into
-  // one summarised unit, and its member rows disappear (see activity-groups).
-  const units = groupActivities(rows, running);
-  const hiddenCount = Math.max(0, units.length - visibleCount);
-  const visibleUnits = units.slice(-visibleCount);
-  // The last assistant unit of each turn (just before the next user message, or
-  // the end of the stream) carries the time / token footer. A turn's assistant
-  // rows are interleaved with toolResult rows, so only a user row closes it.
-  const turnEndUnits = new Set<string>();
-  let lastAssistantUnit: string | null = null;
-  for (const unit of units) {
-    const role = unit.kind === "row" ? unit.row.message.role : "assistant";
-    if (role === "user") {
-      if (lastAssistantUnit) turnEndUnits.add(lastAssistantUnit);
-      lastAssistantUnit = null;
-    } else if (role === "assistant") {
-      lastAssistantUnit = unit.id;
-    }
-  }
-  if (lastAssistantUnit) turnEndUnits.add(lastAssistantUnit);
-  // For each user row, which occurrence of its (possibly repeated) text it is;
-  // lets fork target the exact message instead of the last textual match.
-  const forkOccurrence = new Map<string, number>();
-  const textCount = new Map<string, number>();
-  for (const unit of units) {
-    if (unit.kind !== "row" || unit.row.kind !== "message" || unit.row.message.role !== "user") continue;
-    const text = textOf((unit.row.message as UserMessage).content);
-    const n = textCount.get(text) ?? 0;
-    textCount.set(text, n + 1);
-    forkOccurrence.set(unit.id, n);
-  }
-
-  const { turns: fileTurns } = sessionFiles(tools);
-  // One file card per turn, after that turn's last row: the current turn's card
-  // therefore lands at the bottom of the stream, right above the composer. A
-  // turn ends where the next row is a user message, or at the end of the rows.
-  const fileTurnByIndex = new Map(fileTurns.map((turn) => [turn.index, turn]));
-  const cardAfterUnit = new Map<string, (typeof fileTurns)[number]>();
-  let turnIndex = 0;
-  for (let i = 0; i < units.length; i++) {
-    const unit = units[i]!;
-    const isUser = unit.kind === "row" && unit.row.message.role === "user";
-    if (isUser) turnIndex += 1;
-    const next = units[i + 1];
-    const nextIsUser = next !== undefined && next.kind === "row" && next.row.message.role === "user";
-    const endsTurn = next === undefined || nextIsUser;
-    if (!endsTurn) continue;
-    const turn = fileTurnByIndex.get(turnIndex);
-    if (turn !== undefined) cardAfterUnit.set(unit.id, turn);
-  }
-  // Turns the user rows cannot place (calls made before any user message) go to
-  // the top of the stream instead of being dropped.
-  const placed = new Set([...cardAfterUnit.values()].map((turn) => turn.index));
-  const orphanTurns = fileTurns.filter((turn) => !placed.has(turn.index));
-  const cwd = getPiCwd();
-
-  // Autoscroll (F-18): follow while user is at bottom; pause on manual scroll up.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el && follow) el.scrollTop = el.scrollHeight;
-  });
-
-  const onScroll = (): void => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    setFollow(atBottom);
-  };
-
-  const scrollToBottom = (): void => {
-    const el = scrollRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-      setFollow(true);
-    }
-  };
-
-  const loadEarlier = (): void => {
-    const el = scrollRef.current;
-    const prevHeight = el?.scrollHeight ?? 0;
-    const prevTop = el?.scrollTop ?? 0;
-    if (hiddenCount > 0) {
-      setVisibleCount((c) => c + Math.min(100, hiddenCount));
-    } else {
-      // Nothing older is hidden in the transcript, so the rest of the history is
-      // behind the last compaction, which only get_entries still has.
-      const earlier = store.takeEarlier();
-      if (earlier.length === 0) return;
-      const callArgs = callArgsOf(earlier);
-      for (const message of earlier) {
-        if (message.role !== "toolResult") continue;
-        const result = message as ToolResultMessage;
-        tools.addFromToolResult(result, callArgs.get(result.toolCallId) ?? {}, ORPHAN_TURN);
-      }
-      store.prepend(earlier);
-      // Reveal the prepended rows in this click instead of one click later.
-      setVisibleCount((c) => c + earlier.length);
-    }
-    // Keep the viewport anchored to the same content after prepending rows:
-    // shift by exactly the height that was added above the old position.
-    requestAnimationFrame(() => {
-      const el2 = scrollRef.current;
-      if (el2) el2.scrollTop = prevTop + (el2.scrollHeight - prevHeight);
-    });
-  };
-
-  // "Load earlier" is worth showing while anything is hidden: rows beyond the
-  // slice, or pre-compaction messages get_entries still holds.
-  const earlierLabel =
-    hiddenCount > 0
-      ? `加载更早消息（还有 ${hiddenCount} 条）`
-      : store.hasEarlier()
-        ? "加载压缩前的历史消息"
-        : null;
-
-  return (
-    <div class="stream-scroll" ref={scrollRef} onScroll={onScroll}>
-      <div class="stream">
-        {earlierLabel === null ? null : (
-          <button class="load-earlier" onClick={loadEarlier}>
-            {earlierLabel}
-          </button>
-        )}
-        {orphanTurns.map((turn) => (
-          <div class="narrow" key={`files-${turn.index}`}>
-            <TurnFilesCard
-              turn={turn}
-              cwd={cwd}
-              theme={theme}
-              open={openFileTurns.has(turn.index)}
-              onToggle={() => toggleFileTurn(turn.index)}
-            />
-          </div>
-        ))}
-        {rows.length === 0 ? (
-          <div class="empty-state">
-            <Logo size={40} />
-            <div class="es-title">{store.state.sessionName ?? "Pi"}</div>
-            <div class="es-hint">输入内容开始对话，/ 唤起命令</div>
-          </div>
-        ) : (
-          visibleUnits.map((unit) => {
-            const turn = cardAfterUnit.get(unit.id);
-            return (
-              <Fragment key={unit.id}>
-                {unit.kind === "group" ? (
-                  <ActivityGroup
-                    unit={unit}
-                    toolStore={tools}
-                    atTurnEnd={turnEndUnits.has(unit.id)}
-                  />
-                ) : (
-                  <RowView
-                    row={unit.row}
-                    theme={theme}
-                    hidden={unit.hidden}
-                    onFork={onFork}
-                    forkOccurrence={forkOccurrence.get(unit.id) ?? 0}
-                    atTurnEnd={turnEndUnits.has(unit.id)}
-                  />
-                )}
-                {turn === undefined ? null : (
-                  <div class="narrow">
-                    <TurnFilesCard
-                      turn={turn}
-                      cwd={cwd}
-                      theme={theme}
-                      open={openFileTurns.has(turn.index)}
-                      onToggle={() => toggleFileTurn(turn.index)}
-                    />
-                  </div>
-                )}
-              </Fragment>
-            );
-          })
-        )}
-      </div>
-      {!follow ? (
-        <button class="back-bottom" onClick={scrollToBottom}>
-          回到底部
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-function RowView({
-  row,
-  theme,
-  hidden,
-  onFork,
-  forkOccurrence,
-  atTurnEnd,
-}: {
-  row: StreamRow;
-  theme: Theme;
-  /** Content a folding group above took over; not drawn here. */
-  hidden: number[];
-  onFork: (text: string, occurrence: number) => void;
-  forkOccurrence: number;
-  atTurnEnd: boolean;
-}): JSX.Element {
-  return (
-    <MessageView
-      message={row.message}
-      toolStore={tools}
-      theme={theme}
-      hidden={hidden}
-      onFork={onFork}
-      forkOccurrence={forkOccurrence}
-      atTurnEnd={atTurnEnd}
-    />
-  );
-}
-
-type DeliveryMode = "queue" | "steer" | "followUp";
-
-const DELIVERY_OPTIONS: { mode: DeliveryMode; label: string; title: string }[] = [
-  { mode: "queue", label: "排队", title: "加入队列，按顺序在当前任务后处理（prompt）" },
-  { mode: "steer", label: "插话", title: "当前回合的工具执行结束后立即交给模型（steer）" },
-  { mode: "followUp", label: "随后", title: "本轮任务完全结束后再处理（follow_up）" },
-];
-
-function Composer(props: {
-  running: boolean;
-  commands: CommandInfo[];
-  injected: { v: number; text: string } | null;
-  readOnly: boolean;
-  theme: Theme;
-  model: { id: string; name: string; provider: string } | null;
-  models: Model[];
-  /** Models added in models.json; each row offers edit and delete. */
-  customEntries: ModelEntry[];
-  thinkingLevel: string | null;
-  thinkingLevels: string[] | null;
-  onSetModel: (provider: string, modelId: string) => void;
-  onSetThinking: (level: string) => void;
-  onAddModel: () => void;
-  onEditModel: (entry: ModelEntry) => void;
-  onDeleteModel: (entry: ModelEntry) => void;
-  onSendWithMode: (mode: DeliveryMode, text: string, images: { data: string; mimeType: string }[]) => void;
-  onStop: () => void;
-}): JSX.Element {
-  // Derived message text of the editor, refreshed on every edit: the editor itself
-  // is uncontrolled DOM because chips are not Preact nodes.
-  const [draft, setDraft] = useState("");
-  const [focus, setFocus] = useState(false);
-  // A tree path is hovering the composer: the box shows it accepts the drop.
-  const [dropActive, setDropActive] = useState(false);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  // Delivery mode matters only while a run is in progress (F-16); queue is
-  // the idle default and equals a plain prompt.
-  const [mode, setMode] = useState<DeliveryMode>("queue");
-  const editorRef = useRef<HTMLDivElement | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
-  const lastInjected = useRef(0);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-
-  // Reserve room at the bottom of the message stream equal to the composer's
-  // real height (auto-grow textarea aware) so it never covers content.
-  // layout effect: set the variable before first paint, no overlap flash.
-  useLayoutEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const update = (): void => {
-      document.documentElement.style.setProperty("--composer-space", `${el.offsetHeight}px`);
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  // Esc cancelling a drag never sends dragleave to the composer, so a highlight
-  // left over from a cancelled drag has to be cleared from dragend.
-  useEffect(() => {
-    if (!dropActive) return;
-    const clear = (): void => setDropActive(false);
-    window.addEventListener("dragend", clear);
-    return () => window.removeEventListener("dragend", clear);
-  }, [dropActive]);
-
-  // set_editor_text injection (F-23).
-  useEffect(() => {
-    if (props.injected && props.injected.v > lastInjected.current) {
-      lastInjected.current = props.injected.v;
-      const editor = editorRef.current;
-      if (editor === null) return;
-      setDraftText(editor, props.injected.text);
-      syncDraft();
-    }
-  }, [props.injected]);
-
-  const slashQuery = draft.startsWith("/") && !draft.includes(" ") ? draft.slice(1).toLowerCase() : null;
-  const slashMatches = slashQuery !== null
-    ? props.commands.filter((c) => c.name.toLowerCase().includes(slashQuery)).slice(0, 8)
-    : [];
-
-  const autoGrow = (): void => {
-    const editor = editorRef.current;
-    if (editor === null) return;
-    editor.style.height = "auto";
-    const line = 15 * 1.6;
-    editor.style.height = `${Math.min(Math.max(editor.scrollHeight, line), line * 8)}px`;
-  };
-
-  /** Pull the editor's text into state after any edit, typed or scripted. */
-  const syncDraft = (): void => {
-    const editor = editorRef.current;
-    if (editor === null) return;
-    setDraft(draftText(editor));
-    autoGrow();
-  };
-
-  const addFiles = (files: FileList | File[]): void => {
-    const images = [...files].filter((f) => f.type.startsWith("image/"));
-    for (const file of images) {
-      const reader = new FileReader();
-      reader.onload = (): void => {
-        const url = String(reader.result);
-        const base64 = url.slice(url.indexOf(",") + 1);
-        setAttachments((prev) => [
-          ...prev,
-          { id: ++attachSeq, data: base64, mimeType: file.type, previewUrl: url },
-        ]);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const submit = (): void => {
-    if (props.readOnly) return;
-    const trimmed = draft.trim();
-    if (!trimmed && attachments.length === 0) return;
-    const images = attachments.map((a) => ({ data: a.data, mimeType: a.mimeType }));
-    const sendMode = props.running ? mode : "queue";
-    const message = trimmed || "请看这些图片";
-    const editor = editorRef.current;
-    if (editor !== null) {
-      // Read the chips before clearing: the bubble marks these spans exactly.
-      rememberSentChips(message, chipPaths(editor));
-      clearDraft(editor);
-      // syncDraft puts back the placeholder, which an emptied editor needs.
-      syncDraft();
-    }
-    setAttachments([]);
-    requestAnimationFrame(autoGrow);
-    props.onSendWithMode(sendMode, message, images);
-  };
-
-  const onPaste = (e: ClipboardEvent): void => {
-    if (props.readOnly) return;
-    const files = [...(e.clipboardData?.files ?? [])];
-    if (files.length > 0) {
-      e.preventDefault();
-      addFiles(files);
-      return;
-    }
-    // Paste as text only: clipboard HTML would drop styled markup into the draft.
-    const text = e.clipboardData?.getData("text/plain") ?? "";
-    const editor = editorRef.current;
-    if (text === "" || editor === null) return;
-    e.preventDefault();
-    insertDraftText(editor, text);
-    syncDraft();
-  };
-
-  return (
-    <div class="composer-wrap" ref={wrapRef}>
-      {slashQuery !== null && slashMatches.length > 0 ? (
-        <div class="slash-menu">
-          {slashMatches.map((c) => (
-            <button
-              key={c.name}
-              class="slash-item"
-              onClick={() => {
-                const editor = editorRef.current;
-                if (editor === null) return;
-                setDraftText(editor, `/${c.name} `);
-                syncDraft();
-              }}
-            >
-              <span class="slash-name">/{c.name}</span>
-              {c.description ? <span class="slash-desc">{c.description}</span> : null}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <div
-        class={`composer${focus ? " focus" : ""}${dropActive ? " drop-active" : ""}`}
-        onDragOver={(e) => {
-          if (props.readOnly || !carriesPath(e.dataTransfer)) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "copy";
-          setDropActive(true);
-        }}
-        onDragLeave={(e) => {
-          const next = e.relatedTarget;
-          if (next instanceof Node && e.currentTarget.contains(next)) return;
-          setDropActive(false);
-        }}
-        onDrop={(e) => {
-          const path = e.dataTransfer?.getData(PATH_DRAG_TYPE) ?? "";
-          setDropActive(false);
-          const editor = editorRef.current;
-          if (props.readOnly || path === "" || editor === null) return;
-          e.preventDefault();
-          insertDraftChip(editor, path, props.theme);
-          syncDraft();
-        }}
-      >
-        {attachments.length > 0 ? (
-          <div class="attach-row">
-            {attachments.map((a) => (
-              <div key={a.id} class="attach-thumb">
-                <img src={a.previewUrl} alt="附件" />
-                <button
-                  class="attach-remove"
-                  onClick={() => setAttachments((prev) => prev.filter((p) => p.id !== a.id))}
-                  title="移除"
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        <div
-          ref={editorRef}
-          class={`draft${draft === "" ? " empty" : ""}`}
-          contentEditable={!props.readOnly}
-          data-placeholder={props.readOnly ? "本页只读" : "输入消息…"}
-          onFocus={() => setFocus(true)}
-          onBlur={() => setFocus(false)}
-          onInput={syncDraft}
-          onKeyDown={(e) => {
-            // Enter during IME composition confirms the candidate, it does not send.
-            if (e.isComposing) return;
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          onPaste={onPaste}
-        />
-        <div class="toolbar">
-          {props.running ? (
-            <div class="delivery-toggle" role="radiogroup" aria-label="投递方式">
-              {DELIVERY_OPTIONS.map((opt) => (
-                <button
-                  key={opt.mode}
-                  title={opt.title}
-                  class={`delivery-opt${mode === opt.mode ? " active" : ""}`}
-                  onClick={() => setMode(opt.mode)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <button class="icon-btn" title="附加图片" onClick={() => fileRef.current?.click()}>
-            <IconImage size={17} />
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            multiple
-            style={{ display: "none" }}
-            onChange={(e) => {
-              const files = (e.target as HTMLInputElement).files;
-              if (files) addFiles(files);
-              (e.target as HTMLInputElement).value = "";
-            }}
-          />
-          <div class="spacer" />
-          <span class={`composer-hint${focus ? " faded" : ""}`}>Enter 发送 · / 命令</span>
-          <ModelPicker
-            model={props.model}
-            models={props.models}
-            customEntries={props.customEntries}
-            thinkingLevel={props.thinkingLevel}
-            thinkingLevels={props.thinkingLevels}
-            onSetModel={props.onSetModel}
-            onSetThinking={props.onSetThinking}
-            onAddModel={props.onAddModel}
-            onEditModel={props.onEditModel}
-            onDeleteModel={props.onDeleteModel}
-          />
-          {props.running ? (
-            <button class="composer-stop" title="停止当前回合" aria-label="停止" onClick={() => props.onStop()}>
-              <IconStop size={11} />
-            </button>
-          ) : (
-            <button
-              class="composer-send"
-              title="发送（Enter）"
-              aria-label="发送"
-              onClick={submit}
-              disabled={!draft.trim() && attachments.length === 0}
-            >
-              <IconArrowUp size={15} />
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
   );
 }

@@ -19,6 +19,7 @@ import { IconColumns, IconEdit, IconEye } from "./icons";
 import { Collapse } from "./collapse";
 import { openPreview } from "./preview-target";
 import { DiffView, diffStats, parseRows } from "./diff-view";
+import { buttonA11y } from "./a11y";
 
 /** Cards the user explicitly collapsed stay collapsed across state updates. */
 const collapsedIds = new Set<string>();
@@ -151,7 +152,7 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
 
   return (
     <div class={`edit-card ${running ? "running" : isError ? "error" : "done"}${open ? " open" : ""}`}>
-      <div class="edit-bar" onClick={toggle}>
+      <div class="edit-bar" onClick={toggle} {...buttonA11y(toggle)} aria-expanded={open}>
         {running ? <span class="spinner" /> : null}
         <IconEdit size={13} />
         {meta.raw ? <PathLabel dir={meta.dir} name={meta.name} title={meta.raw} /> : (

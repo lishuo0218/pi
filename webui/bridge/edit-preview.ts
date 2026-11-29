@@ -5,8 +5,8 @@
 // the current pi working directory.
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
-import { isAbsolute, join } from "node:path";
 import { formatLineDiff } from "../src/diff-engine.ts";
+import { scopePath } from "./cwd-path.ts";
 
 export type EditPreviewResponse = { diff?: string; error?: string };
 
@@ -73,10 +73,14 @@ export async function handleEditPreview(body: unknown, cwd: string): Promise<Edi
   const req = parseRequest(body);
   if (!req) return { error: "invalid request: need path and edits (or oldText/newText)" };
 
-  const abs = isAbsolute(req.path) ? req.path : join(cwd, req.path);
+  // Trust boundary: browser input. Same containment rule as the other local
+  // read endpoints (realpath, no symlink escape) instead of a bare join, which
+  // accepted `../../` and absolute paths anywhere on disk.
+  const scoped = await scopePath(cwd, req.path);
+  if (scoped.kind === "error") return { error: `cannot read ${req.path}` };
   let raw: string;
   try {
-    raw = await readFile(abs, "utf-8");
+    raw = await readFile(scoped.path, "utf-8");
   } catch {
     return { error: `cannot read ${req.path}` };
   }

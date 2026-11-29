@@ -10,6 +10,7 @@ import { IconTerminal } from "./icons";
 import { CopyButton } from "./copy-button";
 import { Collapse } from "./collapse";
 import { fadeSwap } from "./fade-swap";
+import { buttonA11y } from "./a11y";
 import type { BashExecutionMessage } from "./protocol";
 import type { ToolExecution } from "./tool-store";
 
@@ -123,7 +124,7 @@ export function BashCard({ run }: { run: BashRun }): JSX.Element {
 
   return (
     <div class={`bash-card${open ? " open" : ""}${run.running ? " running" : ""}${failed ? " error" : ""}`}>
-      <div class="bash-bar" onClick={() => setManual(!open)}>
+      <div class="bash-bar" onClick={() => setManual(!open)} {...buttonA11y(() => setManual(!open))} aria-expanded={open}>
         {run.running ? <span class="spinner" /> : null}
         <IconTerminal size={13} />
         <span class="bash-line" title={commandLine}>
@@ -170,7 +171,7 @@ export function BashCard({ run }: { run: BashRun }): JSX.Element {
         </div>
       </Collapse>
       <Collapse open={!open && preview.lines > 0}>
-        <div class="bash-preview" onClick={() => setManual(true)}>
+        <div class="bash-preview" onClick={() => setManual(true)} {...buttonA11y(() => setManual(true))}>
           <pre class="bash-output">{preview.text}</pre>
           {preview.hidden > 0 ? <div class="bash-more-line">⋯ 前 {preview.hidden} 行</div> : null}
         </div>

@@ -162,12 +162,18 @@ export function ModelPicker({
                   </button>
                   {entry === null ? null : (
                     <span class="mp-item-actions">
-                      <button class="mp-act" title="编辑模型" onClick={() => handOff(() => onEditModel(entry))}>
+                      <button
+                        class="mp-act"
+                        title="编辑模型"
+                        aria-label="编辑模型"
+                        onClick={() => handOff(() => onEditModel(entry))}
+                      >
                         <IconEdit size={12} />
                       </button>
                       <button
                         class="mp-act danger"
                         title="删除模型"
+                        aria-label="删除模型"
                         onClick={() => handOff(() => onDeleteModel(entry))}
                       >
                         <IconTrash size={11} />

@@ -173,10 +173,11 @@ export function startBridge(opts: BridgeOptions): Promise<BridgeHandle> {
         return;
       }
       serveStatic(opts.staticRoot, url).then(
-        ({ status, body, type, cache }) => {
+        ({ status, body, type, cache, csp }) => {
           const headers: Record<string, string> = {};
           if (type) headers["content-type"] = type;
           if (cache) headers["cache-control"] = cache;
+          if (csp) headers["content-security-policy"] = csp;
           res.writeHead(status, headers);
           res.end(body ?? "");
         },
@@ -190,6 +191,10 @@ export function startBridge(opts: BridgeOptions): Promise<BridgeHandle> {
     const wss = new WebSocketServer({
       server,
       path: "/ws",
+      // Trust boundary: one browser message can carry a prompt plus base64
+      // image attachments. 32 MiB is far above any real prompt and far below
+      // an unbounded frame, so a runaway client cannot buffer the bridge out.
+      maxPayload: 32 * 1024 * 1024,
       // Trust boundary: token (optional) and Origin (local pages only).
       verifyClient: (info, cb) => {
         const origin = checkOrigin(
@@ -260,8 +265,15 @@ export function startBridge(opts: BridgeOptions): Promise<BridgeHandle> {
     };
 
     // export_html interception: pi writes the HTML file locally; the bridge
-    // serves it over HTTP so the browser can open it in a new tab.
-    const exportWaiters = new Map<string, (response: ProtocolRecord) => void>();
+    // serves it over HTTP so the browser can open it in a new tab. A waiter
+    // times out: pi can die or ignore the command, and a leaked callback would
+    // hold its socket response open forever.
+    const EXPORT_TIMEOUT_MS = 60_000;
+    type ExportWaiter = {
+      resolve: (response: ProtocolRecord) => void;
+      timer: ReturnType<typeof setTimeout>;
+    };
+    const exportWaiters = new Map<string, ExportWaiter>();
     const servedExports = new Map<string, string>();
 
     /** Live runtimes with their run state, for the sidebar run badges. */
@@ -279,7 +291,8 @@ export function startBridge(opts: BridgeOptions): Promise<BridgeHandle> {
         const waiter = exportWaiters.get(id);
         if (waiter) {
           exportWaiters.delete(id);
-          waiter(record);
+          clearTimeout(waiter.timer);
+          waiter.resolve(record);
         }
       }
       broadcast(wss, record);
@@ -365,41 +378,47 @@ export function startBridge(opts: BridgeOptions): Promise<BridgeHandle> {
     /** Forward export_html to pi, then serve the written file at /export/<id>. */
     const handleExport = (requestId: unknown, ws: WebSocket): void => {
       const exportId = randomUUID();
-      exportWaiters.set(exportId, (record) => {
-        const resp = record as { success?: boolean; data?: { path?: string }; error?: string };
-        if (!resp.success || typeof resp.data?.path !== "string") {
-          respond(ws, {
-            type: "response",
-            command: "export_html",
-            success: false,
-            id: requestId ?? null,
-            error: resp.error ?? "export failed",
-          });
-          return;
-        }
-        servedExports.set(exportId, resp.data.path);
-        while (servedExports.size > 5) {
-          const first = servedExports.keys().next().value;
-          if (first === undefined) break;
-          servedExports.delete(first);
-        }
-        respond(ws, {
-          type: "response",
-          command: "export_html",
-          success: true,
-          id: requestId ?? null,
-          data: { url: `/export/${exportId}` },
-        });
-      });
-      if (!pool.send({ type: "export_html", id: exportId })) {
-        exportWaiters.delete(exportId);
+      const fail = (error: string): void => {
         respond(ws, {
           type: "response",
           command: "export_html",
           success: false,
           id: requestId ?? null,
-          error: "pi process is not running",
+          error,
         });
+      };
+      const timer = setTimeout(() => {
+        if (!exportWaiters.delete(exportId)) return;
+        fail("export timed out");
+      }, EXPORT_TIMEOUT_MS);
+      exportWaiters.set(exportId, {
+        timer,
+        resolve: (record) => {
+          const resp = record as { success?: boolean; data?: { path?: string }; error?: string };
+          if (!resp.success || typeof resp.data?.path !== "string") {
+            fail(resp.error ?? "export failed");
+            return;
+          }
+          servedExports.set(exportId, resp.data.path);
+          while (servedExports.size > 5) {
+            const first = servedExports.keys().next().value;
+            if (first === undefined) break;
+            servedExports.delete(first);
+          }
+          respond(ws, {
+            type: "response",
+            command: "export_html",
+            success: true,
+            id: requestId ?? null,
+            data: { url: `/export/${exportId}` },
+          });
+        },
+      });
+      if (!pool.send({ type: "export_html", id: exportId })) {
+        const waiter = exportWaiters.get(exportId);
+        if (waiter) clearTimeout(waiter.timer);
+        exportWaiters.delete(exportId);
+        fail("pi process is not running");
       }
     };
 
@@ -488,6 +507,8 @@ export function startBridge(opts: BridgeOptions): Promise<BridgeHandle> {
           piVersion,
           stop: () => {
             stopping = true;
+            for (const waiter of exportWaiters.values()) clearTimeout(waiter.timer);
+            exportWaiters.clear();
             pool.stopAll();
             sessionsWatcher.close();
             wss.close();

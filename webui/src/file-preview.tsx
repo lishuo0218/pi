@@ -208,7 +208,7 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
   return (
     <section class="side-section preview-section" aria-label="文件预览">
       <div class="preview-head">
-        <button class="side-icon-btn" title="返回文件树" onClick={onBack}>
+        <button class="side-icon-btn" title="返回文件树" aria-label="返回文件树" onClick={onBack}>
           ←
         </button>
         <FileIcon path={request.path} theme={theme} />
@@ -245,7 +245,7 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
             </button>
           </div>
         ) : null}
-        <button class="side-panel-close" title="收起侧栏" onClick={onClose}>
+        <button class="side-panel-close" title="收起侧栏" aria-label="收起侧栏" onClick={onClose}>
           ✕
         </button>
       </div>

@@ -121,7 +121,7 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
   const stats = useMemo(() => files.map((file) => diffStats([file])), [files]);
   const total = useMemo(() => diffStats(files), [files]);
   const langs = useMemo(() => files.map((file) => langForPath(file.path)), [files]);
-  const virtual = useVirtualLines(items.length, false, LINE_HEIGHT);
+  const virtual = useVirtualLines(items.length, false, LINE_HEIGHT, items);
 
   const hits = useMemo(
     () => findHits(files, query, { caseSensitive: matchCase, regex }),
@@ -259,6 +259,9 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
         return;
       }
       if (event.key === "Enter") {
+        // Only the find input's Enter steps: the same chord elsewhere on the
+        // page (the composer, a dialog button) is not ours to swallow.
+        if (event.target !== inputRef.current) return;
         event.preventDefault();
         step(event.shiftKey ? -1 : 1);
       }
@@ -496,13 +499,25 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
             Aa
           </button>
           <span class="gv-count">{query === "" ? "" : `${hits.length === 0 ? 0 : active + 1} / ${hits.length}`}</span>
-          <button class="gv-tool" title="上一个（Shift+Enter）" disabled={hits.length === 0} onClick={() => step(-1)}>
+          <button
+            class="gv-tool"
+            title="上一个（Shift+Enter）"
+            aria-label="上一个"
+            disabled={hits.length === 0}
+            onClick={() => step(-1)}
+          >
             ↑
           </button>
-          <button class="gv-tool" title="下一个（Enter）" disabled={hits.length === 0} onClick={() => step(1)}>
+          <button
+            class="gv-tool"
+            title="下一个（Enter）"
+            aria-label="下一个"
+            disabled={hits.length === 0}
+            onClick={() => step(1)}
+          >
             ↓
           </button>
-          <button class="gv-tool" title="关闭（Esc）" onClick={() => setFindOpen(false)}>
+          <button class="gv-tool" title="关闭（Esc）" aria-label="关闭查找" onClick={() => setFindOpen(false)}>
             ✕
           </button>
         </div>

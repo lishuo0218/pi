@@ -1,6 +1,9 @@
 // Syntax highlighting for code lines (hljs common languages). Language comes
 // from the file extension; every line is highlighted on its own, because the
 // cards render line by line for numbering and word-level change highlight.
+// The cost is that a block comment or a template literal spanning lines is
+// coloured from its own line alone: a trade-off taken for per-line rendering,
+// not an oversight.
 import hljs from "highlight.js/lib/common";
 import type { WordSeg } from "./diff-engine";
 
@@ -24,27 +27,8 @@ export function langForPath(path: string): string | undefined {
   return lang !== undefined && hljs.getLanguage(lang) !== undefined ? lang : undefined;
 }
 
-const hlCache = new Map<string, string>();
-
-/** hljs HTML for one line; empty when there is no language (caller escapes). */
-function highlightLine(text: string, lang: string | undefined): string {
-  if (!lang) return "";
-  const key = `${lang}\u0000${text}`;
-  const cached = hlCache.get(key);
-  if (cached !== undefined) return cached;
-  let html = "";
-  try {
-    html = hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
-  } catch {
-    html = "";
-  }
-  if (hlCache.size >= 1000) {
-    const first = hlCache.keys().next().value;
-    if (first !== undefined) hlCache.delete(first);
-  }
-  hlCache.set(key, html);
-  return html;
-}
+const hlCache = new Map<string, HlToken[]>();
+const HL_CACHE_LIMIT = 1000;
 
 function escapeHtml(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -52,6 +36,36 @@ function escapeHtml(text: string): string {
 
 /** One highlighted run with its ancestor hljs class chain. */
 type HlToken = { text: string; chain: string[] };
+
+/**
+ * hljs tokens for one line, cached per language+text. The cache holds tokens
+ * rather than HTML so a hit skips both highlight.js and the re-parse in
+ * `tokenizeHl`; a hit moves the entry to the LRU end, so scrolling away from a
+ * long file evicts its oldest lines instead of the lines still on screen.
+ */
+function tokenizeLine(text: string, lang: string | undefined): HlToken[] {
+  if (!lang) return [{ text, chain: [] }];
+  const key = `${lang}\u0000${text}`;
+  const cached = hlCache.get(key);
+  if (cached !== undefined) {
+    hlCache.delete(key);
+    hlCache.set(key, cached);
+    return cached;
+  }
+  let html = "";
+  try {
+    html = hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
+  } catch {
+    html = "";
+  }
+  const tokens = html === "" ? [{ text, chain: [] }] : tokenizeHl(html);
+  if (hlCache.size >= HL_CACHE_LIMIT) {
+    const first = hlCache.keys().next().value;
+    if (first !== undefined) hlCache.delete(first);
+  }
+  hlCache.set(key, tokens);
+  return tokens;
+}
 
 /** A run of a line with a class applied to it: a word change or a search hit. */
 export type LineRun = { text: string; cls: string | null };
@@ -86,8 +100,7 @@ function tokenizeHl(html: string): HlToken[] {
  * an empty list means no overlay.
  */
 export function markedLineHtml(text: string, lang: string | undefined, runs: LineRun[]): string {
-  const hl = highlightLine(text, lang);
-  const tokens: HlToken[] = hl !== "" ? tokenizeHl(hl) : [{ text, chain: [] }];
+  const tokens = tokenizeLine(text, lang);
   const emit = (chunk: string, chain: string[], cls: string | null): string => {
     let inner = escapeHtml(chunk);
     for (let i = chain.length - 1; i >= 0; i--) inner = `<span class="${chain[i]!}">${inner}</span>`;

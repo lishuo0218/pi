@@ -18,6 +18,7 @@ import type {
 } from "./protocol";
 import { IconThinking } from "./icons";
 import { Collapse } from "./collapse";
+import { buttonA11y } from "./a11y";
 import { renderMarkdown } from "./markdown";
 import { ToolCard, toolSummary } from "./tool-card";
 import { BashCard, bashRunFromMessage } from "./bash-card";
@@ -79,7 +80,7 @@ export function ThinkingBlock({
   if (!content.thinking) return <div />;
   return (
     <div class={`thinking${open ? " open" : ""}${live ? " live" : ""}`}>
-      <div class="summary" onClick={() => setManual(!open)}>
+      <div class="summary" onClick={() => setManual(!open)} {...buttonA11y(() => setManual(!open))} aria-expanded={open}>
         <IconThinking />
         {live ? "思考中…" : "已思考"}
       </div>

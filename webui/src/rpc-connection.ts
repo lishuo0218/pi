@@ -13,10 +13,13 @@ const COMMAND_TIMEOUT_MS = 30_000;
 
 /**
  * Commands that legitimately run for minutes (a manual compaction, a session
- * switch that spawns pi). They get their own completion signal
- * (compaction_end / the attach response), so a deadline would report failures
- * for work that is still going.
+ * switch that spawns pi). Their real completion signal is a later record
+ * (compaction_end / the attach response), so the deadline is only a backstop
+ * against a response that never comes at all.
  */
+const LONG_RUNNING_TIMEOUT_MS = 10 * 60_000;
+
+/** Commands that get the backstop deadline instead of the normal one. */
 const LONG_RUNNING_COMMANDS = new Set([
   "compact",
   "clone",
@@ -158,17 +161,18 @@ export class RpcConnection {
         return;
       }
       const entry: Pending = { command: command.type, resolve, timer: null };
-      if (!LONG_RUNNING_COMMANDS.has(command.type)) {
-        entry.timer = setTimeout(() => {
-          this.settle(id, entry, {
-            type: "response",
-            command: command.type,
-            success: false,
-            id,
-            error: "命令超时，未收到 pi 的响应",
-          });
-        }, this.timeoutMs);
-      }
+      const deadline = LONG_RUNNING_COMMANDS.has(command.type)
+        ? LONG_RUNNING_TIMEOUT_MS
+        : this.timeoutMs;
+      entry.timer = setTimeout(() => {
+        this.settle(id, entry, {
+          type: "response",
+          command: command.type,
+          success: false,
+          id,
+          error: "命令超时，未收到 pi 的响应",
+        });
+      }, deadline);
       this.pending.set(id, entry);
       this.ws.send(JSON.stringify(record));
     });

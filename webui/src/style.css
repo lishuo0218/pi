@@ -263,7 +263,7 @@ body {
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--c-fg) 8%, transparent);
   color: var(--c-fg-secondary);
-  font-size: 10px;
+  font-size: 11.5px;
   line-height: 15px;
 }
 .mp-panel {
@@ -280,7 +280,7 @@ body {
 }
 .mp-label {
   padding: 4px 8px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 .mp-models {
@@ -479,7 +479,7 @@ body {
   margin-top: var(--sp-3);
   text-align: right;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   user-select: text;
 }
@@ -619,6 +619,18 @@ body {
   .tree-glyph > * {
     transition: none;
   }
+  /* Load indicators: a spinner that spins and a dot that breathes are still
+     motion, so the state stays (colour, presence) and only the movement stops. */
+  .spinner,
+  .status-dot.running {
+    animation: none;
+  }
+  /* Every other hover/focus/expand transition; the preference is global. */
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* 运行中行 */
@@ -677,10 +689,10 @@ body {
 }
 .composer.focus {
   background: var(--c-bg);
-  border-color: color-mix(in srgb, var(--c-fg) 12%, transparent);
+  border-color: color-mix(in srgb, var(--c-fg) 20%, transparent);
   box-shadow:
     var(--shadow-float-strong),
-    0 0 0 3px color-mix(in srgb, var(--c-fg) 4%, transparent);
+    0 0 0 3px color-mix(in srgb, var(--c-fg) 12%, transparent);
 }
 /* 文件树路径拖到输入框上方时的放置提示 */
 .composer.drop-active {
@@ -745,7 +757,7 @@ body {
 .composer-hint {
   flex: none;
   padding-right: 2px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   white-space: nowrap;
   transition: opacity 0.12s;
@@ -1103,7 +1115,7 @@ body {
   border: 1px solid var(--c-border);
   border-radius: var(--r-sm);
   padding: 1px 7px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   cursor: pointer;
 }
@@ -1131,7 +1143,7 @@ body {
   border-radius: var(--r-sm);
   padding: 1px 7px;
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.6;
   color: var(--c-fg-secondary);
   cursor: pointer;
@@ -1205,7 +1217,7 @@ body {
 }
 .bash-exit {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-error);
 }
 .bash-actions {
@@ -1267,7 +1279,7 @@ body {
   border-top: 1px dashed var(--c-border);
   border-bottom: 1px dashed var(--c-border);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   cursor: pointer;
 }
@@ -1293,7 +1305,7 @@ body {
   padding: 4px var(--sp-3);
   border-top: 1px dashed var(--c-border);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.6;
   color: var(--c-warning);
   word-break: break-word;
@@ -1310,7 +1322,7 @@ body {
 .bash-more-line {
   padding: 0 var(--sp-3) var(--sp-2);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 
@@ -1396,7 +1408,7 @@ body {
   border: 1px solid var(--c-border);
   border-radius: var(--r-sm);
   padding: 1px 7px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   cursor: pointer;
 }
@@ -1601,7 +1613,7 @@ body {
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.6);
   color: #fff;
-  font-size: 10px;
+  font-size: 11.5px;
   cursor: pointer;
   line-height: 1;
 }
@@ -1739,7 +1751,7 @@ body {
 }
 .modal-timeout {
   margin-top: 10px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 
@@ -1749,7 +1761,7 @@ body {
 }
 .model-path {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   margin-bottom: 10px;
   word-break: break-all;
 }
@@ -1766,7 +1778,7 @@ body {
   color: var(--c-fg-secondary);
 }
 .model-field > span {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 .model-key-row {
@@ -1816,7 +1828,7 @@ body {
   padding: 0;
 }
 .model-hint {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 .model-error {
@@ -2105,7 +2117,7 @@ body {
   margin-bottom: 4px;
 }
 .pinned-label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--c-fg-tertiary);
   letter-spacing: 0.04em;
@@ -2159,12 +2171,12 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   letter-spacing: 0.02em;
 }
 .session-group-count {
   flex: none;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -2339,7 +2351,7 @@ body {
   text-align: center;
 }
 .session-meta {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   flex: none;
   font-family: var(--font-mono);
@@ -2404,7 +2416,7 @@ body {
 .fork-btn {
   background: none;
   border: none;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   cursor: pointer;
   padding: 0 var(--sp-1);
@@ -2705,7 +2717,7 @@ body {
 .delivery-opt {
   background: none;
   border: none;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-secondary);
   padding: var(--sp-1) var(--sp-2);
   cursor: pointer;
@@ -3379,7 +3391,7 @@ body {
 }
 .tree-edit-error {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-error);
 }
 .todo-list {
@@ -3418,7 +3430,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1;
   color: var(--c-success);
 }
@@ -3514,7 +3526,7 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-secondary);
   background: var(--c-bg-inset);
   padding: 2px 8px;
@@ -3543,7 +3555,7 @@ body {
   padding: 6px 9px;
 }
 .gv-mini {
-  font-size: 11px;
+  font-size: 11.5px;
   padding: 3px 7px;
 }
 .gv-primary {
@@ -3752,7 +3764,7 @@ body {
 }
 .gv-chip {
   flex: none;
-  font-size: 10.5px;
+  font-size: 11.5px;
   padding: 1px 7px;
   border-radius: var(--r-pill);
   background: var(--c-bg-inset);
@@ -3770,7 +3782,7 @@ body {
 .gv-badge {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 400;
   color: var(--c-fg-tertiary);
   background: var(--c-bg-inset);
@@ -3856,7 +3868,7 @@ body {
   width: 9px;
   text-align: center;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--c-warning);
 }
 .gv-file.conflict .gv-code {
@@ -3883,7 +3895,7 @@ body {
   display: flex;
   gap: 5px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
 }
 .gv-add-count {
   color: var(--c-success);
@@ -3975,7 +3987,7 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-secondary);
   cursor: pointer;
   white-space: nowrap;
@@ -3986,7 +3998,7 @@ body {
 .gv-commit-hint {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4004,7 +4016,7 @@ body {
   gap: var(--sp-2);
   min-height: 26px;
   padding: 3px var(--sp-2) 3px var(--sp-3);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-secondary);
   overflow: hidden;
 }
@@ -4015,7 +4027,7 @@ body {
 }
 .gv-detail-date {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   white-space: nowrap;
 }
@@ -4023,13 +4035,13 @@ body {
   display: flex;
   align-items: center;
   gap: 3px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 /* 父提交是按钮而不是链接：没有下划线，靠悬停底色说明可点 */
 .gv-link {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   padding: 0 3px;
   background: none;
   border: 0;
@@ -4045,7 +4057,7 @@ body {
   display: flex;
   gap: 5px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   white-space: nowrap;
 }
@@ -4053,13 +4065,13 @@ body {
   flex: 1;
 }
 .gv-detail-loading {
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 .gv-detail-error {
   margin: 0;
   padding: 0 var(--sp-3) 5px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-error);
 }
 .gv-detail-files {
@@ -4099,7 +4111,7 @@ body {
   color: var(--c-fg);
 }
 .gv-detail-file.all {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 .gv-detail-file.all.active {
@@ -4162,13 +4174,13 @@ body {
 }
 .gv-commit-line.meta {
   gap: 6px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 .gv-commit-sha {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   letter-spacing: 0.03em;
   color: var(--c-fg-secondary);
 }
@@ -4251,7 +4263,7 @@ body {
   align-items: center;
   justify-content: center;
   height: 26px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 
@@ -4287,7 +4299,7 @@ body {
 .gv-setup-detail {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.5;
   color: var(--c-fg-tertiary);
   word-break: break-all;
@@ -4322,7 +4334,7 @@ body {
   background: none;
   color: var(--c-fg-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   cursor: pointer;
 }
 .gv-tool:hover:not(:disabled) {
@@ -4347,7 +4359,7 @@ body {
   background: none;
   color: var(--c-fg-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   cursor: pointer;
 }
 .gv-seg button + button {
@@ -4367,7 +4379,7 @@ body {
 }
 .gv-seg-sm button {
   padding: 1px 6px;
-  font-size: 10.5px;
+  font-size: 11.5px;
 }
 .gv-find {
   flex: none;
@@ -4401,7 +4413,7 @@ body {
   background: none;
   color: var(--c-fg-tertiary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11.5px;
   cursor: pointer;
 }
 .gv-find-flag.on {
@@ -4410,7 +4422,7 @@ body {
 }
 .gv-count {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -4555,7 +4567,7 @@ body {
   border-radius: var(--r-sm);
   background: var(--c-bg-inset);
   color: var(--c-fg-secondary);
-  font-size: 10px;
+  font-size: 11.5px;
 }
 .gv-stats + .gv-tag {
   margin-left: 0;
@@ -4586,7 +4598,7 @@ body {
 }
 .gv-hunk-actions .gv-mini {
   padding: 1px 6px;
-  font-size: 10px;
+  font-size: 11.5px;
 }
 .gv-note {
   padding: 0 var(--sp-2);
@@ -4600,7 +4612,7 @@ body {
   border: 0;
   color: var(--c-fg-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   text-align: left;
   cursor: pointer;
 }
@@ -4639,4 +4651,14 @@ body {
   display: flex;
   justify-content: flex-end;
   gap: var(--sp-1);
+}
+/* Keyboard focus for the four inputs where `outline: none` had no replacement
+   (border-only focus is not visible enough and missing entirely on the textarea
+   and contenteditable): a real ring, not just a border colour. */
+.modal-editor:focus-visible,
+.tree-input:focus-visible,
+.panel-rename-input:focus-visible,
+.gv-commit-input:focus-visible {
+  outline: 2px solid var(--c-border-strong);
+  outline-offset: 1px;
 }

@@ -76,7 +76,7 @@ export function RightPanel({
                 {doneCount}/{tasks.length}
               </span>
             ) : null}
-            <button class="side-panel-close" title="收起侧栏" onClick={onClose}>
+            <button class="side-panel-close" title="收起侧栏" aria-label="收起侧栏" onClick={onClose}>
               ✕
             </button>
           </div>
@@ -106,12 +106,20 @@ export function RightPanel({
  */
 function startResize(event: JSX.TargetedPointerEvent<HTMLDivElement>): void {
   event.preventDefault();
+  // Same drag contract as the sidebar: capture the pointer for the whole drag
+  // and end on pointercancel as well as pointerup.
+  const handle = event.currentTarget;
+  const pointerId = event.pointerId;
+  handle.setPointerCapture(pointerId);
   const move = (moveEvent: PointerEvent): void => setPreviewWidth(window.innerWidth - moveEvent.clientX);
-  const up = (): void => {
+  const end = (): void => {
     window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
     savePreviewWidth();
   };
   window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", up);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
 }

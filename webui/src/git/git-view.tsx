@@ -324,7 +324,12 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
                 </button>
               </>
             )}
-            <button class="gv-mini" title="关闭 diff（Esc）" onClick={() => store.clearSelection()}>
+            <button
+              class="gv-mini"
+              title="关闭 diff（Esc）"
+              aria-label="关闭 diff"
+              onClick={() => store.clearSelection()}
+            >
               ✕
             </button>
           </div>

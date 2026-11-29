@@ -90,7 +90,12 @@ export function FileTree({
     <section class="side-section tree-section">
       <div class="side-section-head">
         <span class="side-section-title">文件</span>
-        <button class="side-refresh" title="重新读取目录与 git 状态" onClick={() => bumpTreeRevision()}>
+        <button
+          class="side-refresh"
+          title="重新读取目录与 git 状态"
+          aria-label="刷新目录"
+          onClick={() => bumpTreeRevision()}
+        >
           <IconRefresh size={14} />
         </button>
       </div>

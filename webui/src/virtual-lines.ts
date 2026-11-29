@@ -8,6 +8,50 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preac
 /** Rows rendered beyond each edge of the viewport. */
 const OVERSCAN = 12;
 
+/**
+ * Prefix sums of row tops: `sums[i]` is the top of row i, length count + 1.
+ * Unwrapped rows all use `lineHeight`; wrapped rows use their measured height,
+ * and an unmeasured one uses the average measured height: a long jump then
+ * lands near the target instead of far above it.
+ */
+export function offsetTable(
+  count: number,
+  heights: readonly number[],
+  wrap: boolean,
+  lineHeight: number,
+): number[] {
+  let sum = 0;
+  let seen = 0;
+  if (wrap) {
+    for (let i = 0; i < count; i++) {
+      const height = heights[i];
+      if (height !== undefined) {
+        sum += height;
+        seen += 1;
+      }
+    }
+  }
+  const estimate = seen === 0 ? lineHeight : sum / seen;
+  const next = new Array<number>(count + 1);
+  next[0] = 0;
+  for (let i = 0; i < count; i++) {
+    next[i + 1] = (next[i] ?? 0) + (wrap ? (heights[i] ?? estimate) : lineHeight);
+  }
+  return next;
+}
+
+/** Row whose top is at or above `y`. */
+export function rowAtOffset(sums: readonly number[], count: number, y: number): number {
+  let lo = 0;
+  let hi = count - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if ((sums[mid] ?? 0) <= y) lo = mid;
+    else hi = mid - 1;
+  }
+  return Math.max(lo, 0);
+}
+
 export type VirtualLines = {
   /** Scroll container that holds the list. */
   scrollRef: (el: HTMLDivElement | null) => void;
@@ -25,7 +69,13 @@ export type VirtualLines = {
   scrollToIndex: (index: number) => void;
 };
 
-export function useVirtualLines(count: number, wrap: boolean, lineHeight: number): VirtualLines {
+export function useVirtualLines(
+  count: number,
+  wrap: boolean,
+  lineHeight: number,
+  /** Identity of the row contents; a change re-measures visible rows. */
+  content?: unknown,
+): VirtualLines {
   const scrollEl = useRef<HTMLDivElement | null>(null);
   const linesEl = useRef<HTMLDivElement | null>(null);
   /** Measured heights while wrapping; a missing entry means one line height. */
@@ -35,45 +85,17 @@ export function useVirtualLines(count: number, wrap: boolean, lineHeight: number
   const [view, setView] = useState({ start: 0, end: Math.min(count, 40) });
   // Offsets live in refs, so a measurement that changes them needs a render of
   // its own: nothing else about the view changed.
-  const [, setVersion] = useState(0);
+  const [measureVersion, setVersion] = useState(0);
 
   /** Rebuild the offset table from the measured heights. */
   const build = (): void => {
-    // Wrapped rows are measured lazily, so unmeasured ones use the average
-    // measured height: a long jump then lands near the target, not far above it.
-    let sum = 0;
-    let seen = 0;
-    if (wrap) {
-      for (let i = 0; i < count; i++) {
-        const height = heights.current[i];
-        if (height !== undefined) {
-          sum += height;
-          seen += 1;
-        }
-      }
-    }
-    const estimate = seen === 0 ? lineHeight : sum / seen;
-    const next = new Array<number>(count + 1);
-    next[0] = 0;
-    for (let i = 0; i < count; i++) {
-      next[i + 1] = (next[i] ?? 0) + (wrap ? (heights.current[i] ?? estimate) : lineHeight);
-    }
-    sums.current = next;
+    sums.current = offsetTable(count, heights.current, wrap, lineHeight);
   };
 
   const offsetOf = (index: number): number => sums.current[Math.min(Math.max(index, 0), count)] ?? 0;
 
   /** Row whose top is at or above `y`. */
-  const indexAt = (y: number): number => {
-    let lo = 0;
-    let hi = count - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if ((sums.current[mid] ?? 0) <= y) lo = mid;
-      else hi = mid - 1;
-    }
-    return Math.max(lo, 0);
-  };
+  const indexAt = (y: number): number => rowAtOffset(sums.current, count, y);
 
   const refresh = (): void => {
     const el = scrollEl.current;
@@ -123,6 +145,9 @@ export function useVirtualLines(count: number, wrap: boolean, lineHeight: number
     };
   }, [count, wrap, lineHeight]);
 
+  // Measured rows only change when the rendered range, the row contents, the
+  // row count or a width reset does; running this after every render forced a
+  // layout read of every rendered row on every highlight keystroke.
   useLayoutEffect(() => {
     if (!wrap) return;
     const box = linesEl.current;
@@ -148,7 +173,7 @@ export function useVirtualLines(count: number, wrap: boolean, lineHeight: number
     build();
     if (shift !== 0) el.scrollTop = top + shift;
     setVersion((version) => version + 1);
-  });
+  }, [wrap, count, content, view.start, view.end, measureVersion]);
 
   const scrollToIndex = useCallback((index: number): void => {
     const el = scrollEl.current;

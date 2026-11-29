@@ -25,6 +25,16 @@ function contentType(path: string): string {
   return (ext && MIME[ext]) || "application/octet-stream";
 }
 
+/**
+ * Defence in depth behind the markdown sanitizer: a blocked script cannot run
+ * even if a sanitizer bypass ships, and inline event handlers stay dead. Inline
+ * styles are allowed because the UI themes through CSS custom properties.
+ */
+export const CONTENT_SECURITY_POLICY =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; " +
+  "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 /** Resolve a URL path inside root, rejecting traversal outside it. */
 function safeJoin(root: string, urlPath: string): string | null {
   const firstSegment = urlPath.split("?")[0] ?? "/";
@@ -45,6 +55,8 @@ export async function serveStatic(root: string, urlPath: string): Promise<{
   type?: string;
   /** Cache-Control for the response; hashed assets never change, the shell must revalidate. */
   cache?: string;
+  /** CSP header for HTML documents; undefined for assets. */
+  csp?: string;
 }> {
   const filePath = safeJoin(root, urlPath === "/" ? "/index.html" : urlPath);
   if (!filePath) return { status: 400 };
@@ -63,7 +75,8 @@ export async function serveStatic(root: string, urlPath: string): Promise<{
   try {
     const body = await readFile(target);
     const cache = cacheControl(root, target);
-    return { status: 200, body, type: contentType(target), ...(cache ? { cache } : {}) };
+    const type = contentType(target);
+    return { status: 200, body, type, ...(cache ? { cache } : {}), ...(type.startsWith("text/html") ? { csp: CONTENT_SECURITY_POLICY } : {}) };
   } catch {
     return { status: 404 };
   }

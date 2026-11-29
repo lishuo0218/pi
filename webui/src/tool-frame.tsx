@@ -6,6 +6,7 @@
 import { useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { Collapse } from "./collapse";
+import { buttonA11y } from "./a11y";
 
 /** Cards the user opened or closed stay that way across remounts (session only). */
 const openChoice = new Map<string, boolean>();
@@ -50,7 +51,12 @@ export function ToolFrame({
   };
   return (
     <div class={`tool-frame${failed ? " error" : ""}${open ? " open" : ""}${expandable ? "" : " static"}`}>
-      <div class="frame-bar" onClick={expandable ? toggle : undefined}>
+      <div
+        class="frame-bar"
+        onClick={expandable ? toggle : undefined}
+        {...(expandable ? buttonA11y(toggle) : {})}
+        aria-expanded={expandable ? open : undefined}
+      >
         {running ? <span class="spinner" /> : null}
         {label}
         <span class="frame-title" title={titleAttr}>

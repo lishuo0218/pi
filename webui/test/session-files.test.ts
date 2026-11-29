@@ -49,3 +49,19 @@ describe("sessionFiles diffs", () => {
     expect(file?.diff).toBe("");
   });
 });
+describe("sessionFiles caching", () => {
+  it("reuses the last result until the tool store changes", () => {
+    const tools = new ToolStore();
+    tools.beginTurn(1, "first");
+    edit(tools, "c1", "src/a.ts", "+1 b");
+    const first = sessionFiles(tools);
+    // The stream re-renders on every token; an unchanged store must not
+    // recompute every diff of the session.
+    expect(sessionFiles(tools)).toBe(first);
+
+    edit(tools, "c2", "src/a.ts", "+2 c");
+    const second = sessionFiles(tools);
+    expect(second).not.toBe(first);
+    expect(second.turns[0]?.files[0]?.diff).toBe("+1 b\n...\n+2 c");
+  });
+});

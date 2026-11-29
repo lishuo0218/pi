@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 import { AssistantContentBlock, AssistantTail } from "./messages";
 import { IconChevron } from "./icons";
 import { Collapse } from "./collapse";
+import { buttonA11y } from "./a11y";
 import type { DisplayUnit } from "./activity-groups";
 import type { ToolStore } from "./tool-store";
 
@@ -33,7 +34,7 @@ export function ActivityGroup({
   const open = manual ?? unit.live;
   return (
     <div class={`activity narrow${open ? " open" : ""}${unit.live ? " live" : ""}`}>
-      <div class="activity-head" onClick={() => setManual(!open)}>
+      <div class="activity-head" onClick={() => setManual(!open)} {...buttonA11y(() => setManual(!open))} aria-expanded={open}>
         <span class="caret">
           <IconChevron />
         </span>
