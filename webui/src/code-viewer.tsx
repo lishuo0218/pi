@@ -129,10 +129,10 @@ export function CodeViewer({ lines, lang, wrap, onWrapChange, initialFind = fals
   return (
     <section class={`viewer${wrap ? " wrap" : ""}`}>
       <div class="viewer-bar">
-        <button class={`viewer-btn${wrap ? " active" : ""}`} title="长行自动换行" onClick={() => onWrapChange(!wrap)}>
+        <button class={`viewer-btn${wrap ? " active" : ""}`} data-tip="长行自动换行" onClick={() => onWrapChange(!wrap)}>
           换行
         </button>
-        <button class="viewer-btn" title="查找（Ctrl+F）" onClick={() => setFindOpen(true)}>
+        <button class="viewer-btn" data-tip="查找（Ctrl+F）" onClick={() => setFindOpen(true)}>
           查找
         </button>
       </div>
@@ -149,15 +149,15 @@ export function CodeViewer({ lines, lang, wrap, onWrapChange, initialFind = fals
             }}
           />
           <span class="viewer-count">{query === "" ? "" : `${activeIndex + 1} / ${hits.length}`}</span>
-          <button class="viewer-btn" title="上一个（Shift+Enter）" disabled={hits.length === 0} onClick={() => step(-1)}>
+          <button class="viewer-btn" data-tip="上一个（Shift+Enter）" aria-label="上一个" disabled={hits.length === 0} onClick={() => step(-1)}>
             ↑
           </button>
-          <button class="viewer-btn" title="下一个（Enter）" disabled={hits.length === 0} onClick={() => step(1)}>
+          <button class="viewer-btn" data-tip="下一个（Enter）" aria-label="下一个" disabled={hits.length === 0} onClick={() => step(1)}>
             ↓
           </button>
           <button
             class="viewer-btn"
-            title="关闭查找（Esc）"
+            data-tip="关闭查找（Esc）"
             aria-label="关闭查找"
             onClick={() => {
               setFindOpen(false);

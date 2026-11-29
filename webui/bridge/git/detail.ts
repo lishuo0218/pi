@@ -42,9 +42,11 @@ export async function readRefs(repo: Repo): Promise<GitResult> {
 export async function readCommitDetail(repo: Repo, sha: string): Promise<GitResult> {
   const commit = await readCommit(repo, sha);
   if (commit === null) return { ok: false, error: `找不到提交 ${sha}`, code: "failed" };
+  const body = await readMessageBody(repo, sha);
+  if (body === null) return { ok: false, error: "读取提交说明失败", code: "failed" };
   // No single-parent base to diff against, so no file list either.
   if (commit.parents.length > 1) {
-    return { ok: true, action: "detail", detail: { commit, stats: { files: 0, add: 0, del: 0 }, files: [] } };
+    return { ok: true, action: "detail", detail: { commit, stats: { files: 0, add: 0, del: 0 }, files: [], body } };
   }
 
   const run = await runGit(repo.root, [
@@ -67,5 +69,19 @@ export async function readCommitDetail(repo: Repo, sha: string): Promise<GitResu
     stats.add += stat.add ?? 0;
     stats.del += stat.del ?? 0;
   }
-  return { ok: true, action: "detail", detail: { commit, stats, files } };
+  return { ok: true, action: "detail", detail: { commit, stats, files, body } };
+}
+
+/**
+ * The commit message below its subject paragraph. `%b` rather than `%B`: the
+ * subject already comes with the log entry, and `%s` joining the first
+ * paragraph makes `%B`'s first lines impossible to split back off reliably.
+ */
+async function readMessageBody(repo: Repo, sha: string): Promise<string | null> {
+  const run = await runGit(repo.root, ["show", "-s", "--no-color", "--format=%b", sha]);
+  if (!succeeded(run)) return null;
+  // git writes the platform's line ending; the page renders one card for both.
+  // Only blank lines are dropped at the edges: indentation inside the message is
+  // the author's (a quoted snippet, a checklist), and stays as written.
+  return run.stdout.replaceAll("\r\n", "\n").replace(/^\n+/, "").trimEnd();
 }

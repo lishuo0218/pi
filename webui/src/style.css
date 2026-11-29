@@ -3676,34 +3676,6 @@ body {
   background: var(--c-bg);
   border-left: 1px solid var(--c-border);
 }
-/* 浮在 diff 工具条右上角的关闭按钮：头部的 ✕ 之外再给一个显眼的出口 */
-.gv-main-close {
-  position: absolute;
-  top: 36px;
-  right: 10px;
-  z-index: 3;
-  width: 26px;
-  height: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
-  color: var(--c-fg-secondary);
-  background: color-mix(in srgb, var(--c-bg) 84%, transparent);
-  border: 1px solid var(--c-border);
-  border-radius: 50%;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
-  cursor: pointer;
-}
-.gv-main-close:hover {
-  color: var(--c-fg);
-  background: var(--c-bg-inset);
-}
-.gv-main-close:focus-visible {
-  outline: 1px solid var(--c-border-strong);
-}
 .gv-main-head {
   flex: none;
   display: flex;
@@ -4045,6 +4017,79 @@ body {
 .gv-detail-loading {
   font-size: 11.5px;
   color: var(--c-fg-tertiary);
+}
+/* 提交说明：标题一眼可见，正文按 markdown 渲染；再长也不把补丁挤出屏幕。
+   两处都用 .md-body 承接行内 code / 链接 / 表格的样式，这里只把字号和间距
+   收到详情条这一档（.md-body 是聊天消息的 15px）。出现在 .md-body 之后，
+   同特异度靠顺序覆盖。 */
+.gv-detail-message {
+  padding: 0 var(--sp-3) 6px;
+}
+.gv-detail-subject {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--c-fg);
+}
+/* 标题里的 code 跟正文同一档，不用聊天消息的 13px */
+.gv-detail-subject code {
+  font-size: 11.5px;
+  padding: 1px 4px;
+}
+.gv-detail-body {
+  margin: 3px 0 0;
+  max-height: 160px;
+  overflow-y: auto;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--c-fg-secondary);
+}
+.gv-detail-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 8px 0 4px;
+  font-size: 12.5px;
+}
+.gv-detail-body p {
+  margin: 0 0 6px;
+}
+.gv-detail-body :is(ul, ol) {
+  margin: 0 0 6px;
+  padding-left: 18px;
+}
+.gv-detail-body li {
+  margin-bottom: 2px;
+}
+.gv-detail-body :is(pre, blockquote) {
+  margin: 0 0 6px;
+}
+.gv-detail-body pre {
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.gv-detail-body code {
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.gv-detail-body blockquote {
+  padding-left: 8px;
+}
+.gv-detail-body table {
+  margin: 0 0 6px;
+  font-size: 11px;
+}
+.gv-detail-body :is(th, td) {
+  padding: 3px 8px;
+}
+.gv-detail-body hr {
+  margin: 8px 0;
+}
+.gv-detail-body > :first-child {
+  margin-top: 0;
+}
+.gv-detail-body > :last-child {
+  margin-bottom: 0;
 }
 .gv-detail-error {
   margin: 0;
@@ -4629,6 +4674,89 @@ body {
   display: flex;
   justify-content: flex-end;
   gap: var(--sp-1);
+}
+/* === 全局 tooltip（tooltip.tsx）=== */
+/* 跟随主题的浮层卡片：1px 描边 + 轻阴影分层，无箭头；宽度随内容，超长路径与 sha
+   在卡片内换行，正文可选中（所以卡片是浮在页面上、可以被指针进入的一块） */
+.tip-card {
+  position: fixed;
+  /* 高于行内右键菜单（100）与面板（60/70）：卡片总是压在它解释的东西上面 */
+  z-index: 110;
+  width: max-content;
+  max-width: min(380px, calc(100vw - 2 * var(--sp-2)));
+  max-height: 60vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 7px 9px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  background: var(--c-bg-subtle);
+  box-shadow: var(--shadow-float);
+  color: var(--c-fg);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  /* 卡片里的文字可以选中复制（sha、路径、命令行），不被当成拖拽源 */
+  user-select: text;
+  cursor: auto;
+}
+/* 纯文字卡片更紧：一行字不需要段落的留白 */
+.tip-card.text {
+  padding: 4px 8px;
+}
+/* 原生的 title 用 \n 分行，text 卡片按行渲染 */
+.tip-line {
+  display: block;
+}
+/* 提交卡片：标题不截断（要看得全），其余按行堆叠 */
+.tip-subject {
+  margin: 0;
+  font-weight: 600;
+}
+.tip-meta {
+  margin: 1px 0 6px;
+  color: var(--c-fg-secondary);
+  font-size: 11.5px;
+}
+.tip-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tip-row {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 6px;
+  align-items: start;
+}
+.tip-label {
+  color: var(--c-fg-tertiary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.tip-value {
+  min-width: 0;
+}
+.tip-none {
+  color: var(--c-fg-tertiary);
+}
+.tip-sha {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: var(--c-fg-secondary);
+}
+.tip-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+/* 卡片宽度够，徽标不用像列表行里那样截断 */
+.tip-refs .gv-ref {
+  max-width: 160px;
 }
 /* Keyboard focus for the four inputs where `outline: none` had no replacement
    (border-only focus is not visible enough and missing entirely on the textarea

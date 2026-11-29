@@ -50,7 +50,7 @@ export function relativeToCwd(path: string, cwd: string | null): string | null {
   return pathFwd.slice(cwdFwd.length + 1);
 }
 
-export function PathLabel({ dir, name, title }: { dir: string; name: string; title: string }): JSX.Element {
+export function PathLabel({ dir, name, tip }: { dir: string; name: string; tip: string }): JSX.Element {
   const pathRef = useRef<HTMLSpanElement | null>(null);
   const [shown, setShown] = useState(dir);
   const shownRef = useRef(dir);
@@ -95,7 +95,7 @@ export function PathLabel({ dir, name, title }: { dir: string; name: string; tit
     return () => ro.disconnect();
   }, []);
   return (
-    <span class="file-path" ref={pathRef} title={title}>
+    <span class="file-path" ref={pathRef} data-tip={tip}>
       {dir !== "" ? <span class="file-dir">{shown}/</span> : null}
       <span class="file-name">{name}</span>
     </span>

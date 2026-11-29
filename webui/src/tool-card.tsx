@@ -222,7 +222,7 @@ export function ToolCard({ exec }: { exec: ToolExecution }): JSX.Element {
         {exec.diff ? (
           <button
             class="diff-toggle"
-            title={layout === "split" ? "切换为单栏对比" : "切换为双栏对比"}
+            data-tip={layout === "split" ? "切换为单栏对比" : "切换为双栏对比"}
             onClick={(e) => {
               e.stopPropagation();
               setDiffLayout(layout === "split" ? "unified" : "split");

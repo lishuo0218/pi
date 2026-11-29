@@ -129,7 +129,7 @@ export function StatusChips({
   return (
     <div class="status-chips">
       {[...statuses.entries()].map(([key, text]) => (
-        <span key={key} class="status-chip" title={key}>
+        <span key={key} class="status-chip" data-tip={key}>
           {text}
         </span>
       ))}

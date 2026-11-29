@@ -71,7 +71,7 @@ export function GitCommitBox({ store, status }: { store: GitStore; status: GitSt
         <button
           class="gv-mini"
           disabled={!canDraft}
-          title={
+          data-tip={
             store.drafting
               ? "停止生成，保留已生成的部分"
               : staged === 0
@@ -90,7 +90,7 @@ export function GitCommitBox({ store, status }: { store: GitStore; status: GitSt
         >
           {store.drafting ? "停止" : "AI 生成"}
         </button>
-        <label class="gv-check" title={status.unborn ? "还没有提交可以修补" : "替换上一次提交"}>
+        <label class="gv-check" data-tip={status.unborn ? "还没有提交可以修补" : "替换上一次提交"}>
           <input
             type="checkbox"
             checked={amend}

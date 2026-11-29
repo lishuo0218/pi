@@ -128,7 +128,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
               <button
                 class="gv-mini"
                 disabled={store.busy}
-                title="只暂存这一块"
+                data-tip="只暂存这一块"
                 onClick={() => void store.hunk(openPath, hunkSide, hunk, "stage")}
               >
                 暂存
@@ -137,7 +137,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
               <button
                 class="gv-mini"
                 disabled={store.busy}
-                title="从索引中撤出这一块"
+                data-tip="从索引中撤出这一块"
                 onClick={() => void store.hunk(openPath, hunkSide, hunk, "unstage")}
               >
                 取消暂存
@@ -147,7 +147,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
               <button
                 class="gv-mini danger"
                 disabled={store.busy}
-                title="丢弃这一块"
+                data-tip="丢弃这一块"
                 onClick={() =>
                   store.requestDiscardFile(openPath, hunkSide, hunk, `丢弃 ${openPath} 的这一个改动块？`)
                 }
@@ -175,7 +175,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
               </span>
             )}
             <span class="gv-head-spacer" />
-            <button class="gv-head-btn" title="关闭（Esc）" onClick={onClose}>
+            <button class="gv-head-btn" data-tip="关闭（Esc）" onClick={onClose}>
               关闭
             </button>
           </div>
@@ -183,7 +183,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
             <button
               class="gv-head-btn"
               disabled={!canFetch}
-              title="获取远程更新（git fetch --prune）"
+              data-tip="获取远程更新（git fetch --prune）"
               onClick={() => void store.fetchRemote()}
             >
               获取
@@ -191,7 +191,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
             <button
               class="gv-head-btn"
               disabled={!canPull}
-              title={trackingHint("拉取", status, canPull)}
+              data-tip={trackingHint("拉取", status, canPull)}
               onClick={() => void store.pull()}
             >
               拉取
@@ -199,7 +199,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
             <button
               class="gv-head-btn gv-primary"
               disabled={!canPush}
-              title={trackingHint("推送", status, canPush)}
+              data-tip={trackingHint("推送", status, canPush)}
               onClick={() => {
                 if (branch !== null && upstream !== null) store.requestPush(branch, upstream);
               }}
@@ -207,7 +207,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
               推送
               {status === null || status.ahead === 0 ? "" : ` ${status.ahead}`}
             </button>
-            <button class="gv-head-btn" title="刷新" onClick={() => void store.refreshStatus()}>
+            <button class="gv-head-btn" data-tip="刷新" onClick={() => void store.refreshStatus()}>
               刷新
             </button>
           </div>
@@ -241,14 +241,6 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
 
       {selection === null ? null : (
         <section class="gv-main" aria-label="diff 面板">
-          <button
-            class="gv-main-close"
-            title="关闭 diff（Esc）"
-            aria-label="关闭 diff"
-            onClick={() => store.clearSelection()}
-          >
-            ✕
-          </button>
           <div class="gv-main-head">
             {selection.kind === "commit" ? (
               <span class="gv-main-title">
@@ -257,13 +249,13 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
               </span>
             ) : (
               <>
-                <span class="gv-main-title" title={selection.path}>
+                <span class="gv-main-title" data-tip={selection.path}>
                   {selection.path}
                 </span>
                 <span class="gv-seg gv-seg-sm">
                   <button
                     class={selection.mode === "head" ? "on" : ""}
-                    title="工作区相对 HEAD 的全部改动"
+                    data-tip="工作区相对 HEAD 的全部改动"
                     disabled={openFile !== null && openFile.untracked}
                     onClick={() => store.setDiffMode("head")}
                   >
@@ -271,7 +263,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
                   </button>
                   <button
                     class={selection.mode === "index" ? "on" : ""}
-                    title="索引相对 HEAD 的改动"
+                    data-tip="索引相对 HEAD 的改动"
                     disabled={!hasIndex}
                     onClick={() => store.setDiffMode("index")}
                   >
@@ -279,7 +271,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
                   </button>
                   <button
                     class={selection.mode === "worktree" ? "on" : ""}
-                    title="工作区相对索引的改动"
+                    data-tip="工作区相对索引的改动"
                     disabled={!hasWorktree}
                     onClick={() => store.setDiffMode("worktree")}
                   >
@@ -317,7 +309,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
                 )}
                 <button
                   class="gv-mini"
-                  title={store.context === "full" ? "只看改动前后的几行" : "载入完整上下文（可折叠）"}
+                  data-tip={store.context === "full" ? "只看改动前后的几行" : "载入完整上下文（可折叠）"}
                   onClick={() => store.setContext(store.context === "full" ? "small" : "full")}
                 >
                   {store.context === "full" ? "3 行上下文" : "完整上下文"}
@@ -326,7 +318,7 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
             )}
             <button
               class="gv-mini"
-              title="关闭 diff（Esc）"
+              data-tip="关闭 diff（Esc）"
               aria-label="关闭 diff"
               onClick={() => store.clearSelection()}
             >

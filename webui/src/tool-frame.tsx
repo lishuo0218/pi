@@ -58,7 +58,7 @@ export function ToolFrame({
         ) : null}
         {running ? <span class="spinner" /> : null}
         {label}
-        <span class="frame-title" title={titleAttr}>
+        <span class="frame-title" data-tip={titleAttr}>
           {title}
         </span>
         {meta}

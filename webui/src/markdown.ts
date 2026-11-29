@@ -1,22 +1,42 @@
-// Markdown -> sanitized HTML for assistant text (F-10). marked parses (raw
-// HTML passes through: model output uses <details>, <br> and tables); highlight.js
-// colours code blocks; DOMPurify then enforces one policy, because model output
-// is untrusted wire input — prompt injection can put anything in a message.
-import { marked } from "marked";
+// Markdown -> sanitized HTML. marked parses (raw HTML passes through: model
+// output uses <details>, <br> and tables); highlight.js colours code blocks;
+// DOMPurify then enforces one policy, because model output and commit messages
+// are untrusted wire input — prompt injection can put anything in a message.
+// Commit text renders through a second instance that has no images, so opening a
+// diff cannot fetch a URL the reader never clicked.
+import { marked, Marked, type Tokens } from "marked";
 import hljs from "highlight.js/lib/common";
 import DOMPurify, { type Config } from "dompurify";
 
-marked.use({
+/** Fenced code, highlighted. Shared by both renderers below. */
+const CODE_RENDERER = {
+  code({ text, lang }: { text: string; lang?: string }): string {
+    const language = lang && hljs.getLanguage(lang) ? lang : undefined;
+    const body = language
+      ? hljs.highlight(text, { language }).value
+      : hljs.highlightAuto(text).value;
+    const cls = language ? ` class="hljs language-${language}"` : ' class="hljs"';
+    return `<pre><code${cls}>${body}</code></pre>`;
+  },
+};
+
+marked.use({ gfm: true, breaks: true, renderer: CODE_RENDERER });
+
+/**
+ * Commit messages: assistant text's line breaks, except that an image becomes a
+ * link to its source. `![shot](https://…)` in a message would otherwise fetch
+ * that URL just from opening the diff, so it stays a deliberate click. Its own
+ * instance, because `marked.use` would change every other renderer too.
+ */
+const commitMarked = new Marked({
   gfm: true,
   breaks: true,
   renderer: {
-    code({ text, lang }: { text: string; lang?: string }): string {
-      const language = lang && hljs.getLanguage(lang) ? lang : undefined;
-      const body = language
-        ? hljs.highlight(text, { language }).value
-        : hljs.highlightAuto(text).value;
-      const cls = language ? ` class="hljs language-${language}"` : ' class="hljs"';
-      return `<pre><code${cls}>${body}</code></pre>`;
+    ...CODE_RENDERER,
+    image({ href, text }: Tokens.Image): string {
+      const label = text === "" ? href : text;
+      // Both halves are raw text from the token, so each is escaped here.
+      return `<a href="${escapeAttribute(href)}">${escapeHtml(label)}</a>`;
     },
   },
 });
@@ -57,11 +77,18 @@ function escapeHtml(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
+/** Text as an attribute value. */
+function escapeAttribute(text: string): string {
+  return escapeHtml(text).replaceAll('"', "&quot;");
+}
+
 /** One rendered-HTML cache: its entries plus the characters they hold. */
 type TextCache = { entries: Map<string, string>; chars: number };
 
 const renderCache: TextCache = { entries: new Map(), chars: 0 };
 const fileCache: TextCache = { entries: new Map(), chars: 0 };
+const subjectCache: TextCache = { entries: new Map(), chars: 0 };
+const commitCache: TextCache = { entries: new Map(), chars: 0 };
 
 /**
  * Characters of source plus HTML one cache may hold. Assistant text streams in
@@ -110,4 +137,18 @@ export function renderMarkdown(text: string): string {
  * unlike assistant text where a newline is a line break. */
 export function renderMarkdownFile(text: string): string {
   return cached(fileCache, text, () => marked.parse(text, { async: false, breaks: false }));
+}
+
+/**
+ * Render a commit subject as one inline line: no headings, lists or fences. It is
+ * a reference like `#123` or `**breaking**`, not a document, so block syntax has
+ * to stay literal text.
+ */
+export function renderCommitSubject(text: string): string {
+  return cached(subjectCache, text, () => commitMarked.parseInline(text, { async: false }));
+}
+
+/** Render a commit message body; an image becomes a link to its source. */
+export function renderCommitMarkdown(text: string): string {
+  return cached(commitCache, text, () => commitMarked.parse(text, { async: false }));
 }

@@ -158,7 +158,7 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
         </span>
         {running ? <span class="spinner" /> : null}
         <IconEdit size={13} />
-        {meta.raw ? <PathLabel dir={meta.dir} name={meta.name} title={meta.raw} /> : (
+        {meta.raw ? <PathLabel dir={meta.dir} name={meta.name} tip={meta.raw} /> : (
           <span class="file-path">
             <span class="file-name">{exec.toolName || "edit"}</span>
           </span>
@@ -170,7 +170,7 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
           </span>
         ) : null}
         {running && estimated ? (
-          <span class="edit-pending" title="文件预览不可用，按调用参数估算">
+          <span class="edit-pending" data-tip="文件预览不可用，按调用参数估算">
             预计
           </span>
         ) : null}
@@ -181,7 +181,7 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
         {meta.raw && open ? (
           <button
             class="edit-layout"
-            title={diff === undefined ? "预览该文件" : "预览这次改动"}
+            data-tip={diff === undefined ? "预览该文件" : "预览这次改动"}
             onClick={(e) => {
               e.stopPropagation();
               // The preview shows what the card shows: an estimate while the
@@ -201,7 +201,7 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
         {diff !== undefined && open ? (
           <button
             class="edit-layout"
-            title={layout === "split" ? "切换为单栏对比" : "切换为双栏对比"}
+            data-tip={layout === "split" ? "切换为单栏对比" : "切换为双栏对比"}
             onClick={toggleLayout}
           >
             <IconColumns size={12} />

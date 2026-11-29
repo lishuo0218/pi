@@ -57,7 +57,7 @@ export function RightPanel({
     <aside class="side-panel" aria-label={preview === null ? "ToDo 与文件侧栏" : "文件预览"}>
       {preview === null ? null : (
         <>
-          <div class="side-resizer" title="拖动调整宽度" onPointerDown={startResize} />
+          <div class="side-resizer" data-tip="拖动调整宽度" onPointerDown={startResize} />
           <FilePreviewSection
             key={preview.seq}
             request={preview}
@@ -76,7 +76,7 @@ export function RightPanel({
                 {doneCount}/{tasks.length}
               </span>
             ) : null}
-            <button class="side-panel-close" title="收起侧栏" aria-label="收起侧栏" onClick={onClose}>
+            <button class="side-panel-close" data-tip="收起侧栏" aria-label="收起侧栏" onClick={onClose}>
               ✕
             </button>
           </div>

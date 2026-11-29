@@ -1,6 +1,6 @@
 // Commit detail and ref discovery against real repositories: the file list with
-// its line counts, merge commits without a file list, and the branch/remote/tag
-// names the history filter lists.
+// its line counts, the message body below the subject, merge commits without a
+// file list, and the branch/remote/tag names the history filter lists.
 import { afterEach, describe, expect, it } from "vitest";
 import { call, cleanupAll, git, makeDir, makeRepo, write, type Fixture } from "./helpers.ts";
 
@@ -55,6 +55,28 @@ describe("commitDetail", () => {
     expect(detail.files).toEqual([{ path: "blob.bin", add: null, del: null }]);
   });
 
+  it("carries the message body below the subject", async () => {
+    const fixture = await makeRepo();
+    fixtures.push(fixture);
+    const dir = fixture.dir;
+    await git(dir, [
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "subject line\n\nwhy it changed\n\n- one\n- two",
+    ]);
+    const sha = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    const detail = detailOf(await call(dir, { action: "commitDetail", sha }));
+    expect(detail.commit.subject).toBe("subject line");
+    expect(detail.body).toBe("why it changed\n\n- one\n- two");
+  });
+
+  it("reports an empty body for a one-line message", async () => {
+    const { dir, sha } = await repoWithChanges();
+    expect(detailOf(await call(dir, { action: "commitDetail", sha })).body).toBe("");
+  });
+
   it("lists no files for a merge commit", async () => {
     const fixture = await makeRepo();
     fixtures.push(fixture);
@@ -72,6 +94,8 @@ describe("commitDetail", () => {
     const detail = detailOf(await call(dir, { action: "commitDetail", sha }));
     expect(detail.commit.parents).toHaveLength(2);
     expect(detail.files).toEqual([]);
+    // The body is read for merge commits too, which skip the numstat read.
+    expect(detail.body).toBe("");
   });
 
   it("fails for an unknown commit", async () => {

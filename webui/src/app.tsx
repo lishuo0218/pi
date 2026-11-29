@@ -20,6 +20,7 @@ import { getSidebarWidth, onSidebarWidthChange } from "./sidebar-width";
 import { getStreamWidth, onStreamWidthChange } from "./stream-width";
 import { closePreview, getPreviewRequest, onPreviewChange } from "./preview-target";
 import { GitView } from "./git/git-view";
+import { TooltipLayer } from "./tooltip";
 import { droppedMessages } from "./session-history";
 import { ModelDeleteDialog, ModelEditor } from "./model-editor";
 import { getPiCwd } from "./pi-cwd";
@@ -788,6 +789,8 @@ export function App(): JSX.Element {
           </div>
         ))}
       </div>
+      {/* One tooltip card for the whole page; every `data-tip` element finds it. */}
+      <TooltipLayer />
     </>
   );
 }

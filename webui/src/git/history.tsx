@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import type { GitCommit, GitRef } from "../../bridge/git/types";
 import { CopyButton } from "../copy-button";
+import { setTipProvider } from "../tooltip";
 import { laneCell, reserveColumns, ROW_HEIGHT } from "./lane-graph";
 import { laneSpan, layoutLanes, type LaneRow } from "./lanes";
 import type { GitScope, GitStore } from "./store";
@@ -48,6 +49,51 @@ function scopeOf(value: string): GitScope {
 
 /** Width of the graph cell, kept while pages land: only a restart re-derives it. */
 type ColumnWindow = { firstSha: string; count: number; columns: number; searching: boolean };
+
+/**
+ * Card a history row shows on hover. Everything here came with the list entry
+ * itself, so a hover reads nothing; the message body and the line counts need a
+ * read of their own and live in the diff pane, which loads them when a commit is
+ * opened.
+ */
+function commitTip(commit: GitCommit): JSX.Element {
+  return (
+    <div class="tip-commit">
+      <p class="tip-subject">{commit.subject}</p>
+      <p class="tip-meta">{`${commit.author} · ${commit.date}`}</p>
+      <div class="tip-rows">
+        <div class="tip-row">
+          <span class="tip-label">sha</span>
+          <span class="tip-value tip-sha">{commit.sha}</span>
+        </div>
+        <div class="tip-row">
+          <span class="tip-label">父</span>
+          <span class="tip-value">
+            {commit.parents.length === 0
+              ? "根提交"
+              : commit.parents.map((parent) => parent.slice(0, 7)).join(" · ")}
+          </span>
+        </div>
+        <div class="tip-row">
+          <span class="tip-label">ref</span>
+          <span class="tip-value">
+            {commit.refs.length === 0 ? (
+              <span class="tip-none">无</span>
+            ) : (
+              <span class="tip-refs">
+                {commit.refs.map((ref) => (
+                  <span class={`gv-ref ${ref.kind}`} key={`${ref.kind}:${ref.name}`}>
+                    {ref.name}
+                  </span>
+                ))}
+              </span>
+            )}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function GitHistory({ store }: { store: GitStore }): JSX.Element {
   const state = store.history;
@@ -184,7 +230,7 @@ export function GitHistory({ store }: { store: GitStore }): JSX.Element {
         <select
           class="gv-scope"
           value={scopeValue(store.scope)}
-          title="历史范围：一个 ref、当前 HEAD 或全部分支"
+          data-tip="历史范围：一个 ref、当前 HEAD 或全部分支"
           onChange={(event) => store.setScope(scopeOf(event.currentTarget.value))}
         >
           <option value="head">{headLabel}</option>
@@ -317,13 +363,21 @@ function GitCommitRow({
 }): JSX.Element {
   const { shown, extra } = visibleRefs(commit.refs);
   const open = (): void => store.selectCommit(commit);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  // Registered on every render: the card is rebuilt from the commit the row was
+  // drawn with, so a redrawn row keeps its card current.
+  useEffect(() => {
+    const element = rowRef.current;
+    if (element === null) return;
+    setTipProvider(element, () => ({ kind: "card", card: commitTip(commit) }));
+  });
   return (
     <div
+      ref={rowRef}
       class={`gv-commit${active ? " active" : ""}`}
       role="button"
       tabIndex={-1}
       data-sha={commit.sha}
-      title={`${commit.sha}\n${commit.author}  ${commit.date}\n\n${commit.subject}`}
       onClick={(event) => {
         // Focus follows the click, so the arrow keys keep walking the list.
         event.currentTarget.focus();
@@ -343,12 +397,12 @@ function GitCommitRow({
           {shown.length === 0 ? null : (
             <span class="gv-commit-refs">
               {shown.map((ref) => (
-                <span class={`gv-ref ${ref.kind}`} key={`${ref.kind}:${ref.name}`} title={refTitle(ref)}>
+                <span class={`gv-ref ${ref.kind}`} key={`${ref.kind}:${ref.name}`} data-tip={refTitle(ref)}>
                   {ref.name}
                 </span>
               ))}
               {extra.length === 0 ? null : (
-                <span class="gv-ref more" title={extra.map((ref) => refTitle(ref)).join("\n")}>
+                <span class="gv-ref more" data-tip={extra.map((ref) => refTitle(ref)).join("\n")}>
                   {`+${extra.length}`}
                 </span>
               )}

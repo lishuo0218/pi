@@ -56,7 +56,7 @@ export function WriteCard({ exec }: { exec: ToolExecution }): JSX.Element {
         {running ? <span class="spinner" /> : null}
         <IconEdit size={13} />
         {path.raw ? (
-          <PathLabel dir={path.dir} name={path.name} title={path.raw} />
+          <PathLabel dir={path.dir} name={path.name} tip={path.raw} />
         ) : (
           // The model may emit the content before the path, so the bar needs a
           // name for the call that has none of its arguments yet.

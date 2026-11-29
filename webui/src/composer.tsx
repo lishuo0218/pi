@@ -229,7 +229,7 @@ export function Composer(props: {
                 <button
                   class="attach-remove"
                   onClick={() => setAttachments((prev) => prev.filter((p) => p.id !== a.id))}
-                  title="移除"
+                  data-tip="移除"
                   aria-label="移除附件"
                 >
                   ✕
@@ -263,7 +263,7 @@ export function Composer(props: {
               {DELIVERY_OPTIONS.map((opt) => (
                 <button
                   key={opt.mode}
-                  title={opt.title}
+                  data-tip={opt.title}
                   class={`delivery-opt${mode === opt.mode ? " active" : ""}`}
                   aria-pressed={mode === opt.mode}
                   onClick={() => setMode(opt.mode)}
@@ -275,7 +275,7 @@ export function Composer(props: {
           ) : null}
           <button
             class="icon-btn"
-            title="附加图片"
+            data-tip="附加图片"
             aria-label="附加图片"
             onClick={() => fileRef.current?.click()}
           >
@@ -308,13 +308,13 @@ export function Composer(props: {
             onDeleteModel={props.onDeleteModel}
           />
           {props.running ? (
-            <button class="composer-stop" title="停止当前回合" aria-label="停止" onClick={() => props.onStop()}>
+            <button class="composer-stop" data-tip="停止当前回合" aria-label="停止" onClick={() => props.onStop()}>
               <IconStop size={11} />
             </button>
           ) : (
             <button
               class="composer-send"
-              title="发送（Enter）"
+              data-tip="发送（Enter）"
               aria-label="发送"
               onClick={submit}
               disabled={!draft.trim() && attachments.length === 0}

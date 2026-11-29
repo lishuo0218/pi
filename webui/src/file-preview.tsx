@@ -209,17 +209,17 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
   return (
     <section class="side-section preview-section" aria-label="文件预览">
       <div class="preview-head">
-        <button class="side-icon-btn" title="返回文件树" aria-label="返回文件树" onClick={onBack}>
+        <button class="side-icon-btn" data-tip="返回文件树" aria-label="返回文件树" onClick={onBack}>
           ←
         </button>
         <FileIcon path={request.path} theme={theme} />
-        <PathLabel dir={parts.dir} name={parts.name} title={request.path} />
+        <PathLabel dir={parts.dir} name={parts.name} tip={request.path} />
         {diff === undefined ? null : (
           <div class="preview-view-toggle">
-            <button class={view === "diff" ? "active" : ""} title={diff.label} onClick={() => setView("diff")}>
+            <button class={view === "diff" ? "active" : ""} data-tip={diff.label} onClick={() => setView("diff")}>
               改动
             </button>
-            <button class={view === "file" ? "active" : ""} title="文件当前内容" onClick={() => setView("file")}>
+            <button class={view === "file" ? "active" : ""} data-tip="文件当前内容" onClick={() => setView("file")}>
               文件
             </button>
           </div>
@@ -229,14 +229,14 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
           <div class="preview-view-toggle">
             <button
               class={mdView === "render" ? "active" : ""}
-              title="渲染后的预览"
+              data-tip="渲染后的预览"
               onClick={() => setMdView("render")}
             >
               渲染
             </button>
             <button
               class={mdView === "source" ? "active" : ""}
-              title="Markdown 源码"
+              data-tip="Markdown 源码"
               onClick={() => {
                 setMdView("source");
                 setFindOnOpen(false);
@@ -246,7 +246,7 @@ export function FilePreviewSection({ request, theme, onBack, onClose }: {
             </button>
           </div>
         ) : null}
-        <button class="side-panel-close" title="收起侧栏" aria-label="收起侧栏" onClick={onClose}>
+        <button class="side-panel-close" data-tip="收起侧栏" aria-label="收起侧栏" onClick={onClose}>
           ✕
         </button>
       </div>

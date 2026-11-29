@@ -164,7 +164,9 @@ function parseCommitDetail(value: unknown): GitCommitDetail | null {
   if (commit === null || commit[0] === undefined || !isRecord(stats)) return null;
   const { files, add, del } = stats;
   if (typeof files !== "number" || typeof add !== "number" || typeof del !== "number") return null;
-  return { commit: commit[0], stats: { files, add, del }, files: parseCommitFiles(value.files) };
+  const body = asString(value.body);
+  if (body === null) return null;
+  return { commit: commit[0], stats: { files, add, del }, files: parseCommitFiles(value.files), body };
 }
 
 function parseRefs(value: unknown): GitRef[] {

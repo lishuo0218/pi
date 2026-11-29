@@ -38,14 +38,14 @@ export function Topbar(props: {
     <header class="topbar">
       <button
         class={`topbar-btn${props.sidebarOpen ? " active" : ""}`}
-        title={props.sidebarOpen ? "收起会话侧栏" : "展开会话侧栏"}
+        data-tip={props.sidebarOpen ? "收起会话侧栏" : "展开会话侧栏"}
         onClick={props.onToggleSidebar}
       >
         <IconMenu size={14} /> 会话
       </button>
       <button
         class={`topbar-btn${props.todoOpen ? " active" : ""}`}
-        title={props.todoOpen ? "收起 ToDo 与文件侧栏" : "展开 ToDo 与文件侧栏"}
+        data-tip={props.todoOpen ? "收起 ToDo 与文件侧栏" : "展开 ToDo 与文件侧栏"}
         onClick={props.onToggleTodo}
       >
         <IconColumns size={14} /> ToDo
@@ -56,9 +56,9 @@ export function Topbar(props: {
       </span>
       <span
         class={`status-dot ${props.running ? "running" : "idle"}`}
-        title={props.running ? "运行中" : "空闲"}
+        data-tip={props.running ? "运行中" : "空闲"}
       />
-      {props.compacting ? <span class="ctx-usage" title="正在压缩上下文，请稍候">压缩中…</span> : null}
+      {props.compacting ? <span class="ctx-usage" data-tip="正在压缩上下文，请稍候">压缩中…</span> : null}
       {props.sessionTotals === null ? null : (
         <span class="session-cost">
           {`↑${fmtTokens(props.sessionTotals.input)} ↓${fmtTokens(props.sessionTotals.output)} · $${props.sessionTotals.cost.toFixed(4)}`}
@@ -67,24 +67,24 @@ export function Topbar(props: {
       {props.contextUsage ? (
         <span
           class="ctx-usage"
-          title={`${props.contextUsage.tokens} / ${props.contextUsage.contextWindow} tokens`}
+          data-tip={`${props.contextUsage.tokens} / ${props.contextUsage.contextWindow} tokens`}
         >
           上下文 {props.contextUsage.percent}%
         </span>
       ) : null}
-      <button class="topbar-btn" title="压缩上下文" onClick={props.onCompact} disabled={props.running}>
+      <button class="topbar-btn" data-tip="压缩上下文" onClick={props.onCompact} disabled={props.running}>
         压缩
       </button>
       <button
         class={`topbar-btn${props.gitOpen ? " active" : ""}`}
-        title={props.gitOpen ? "关闭 Git 视图（Esc）" : "打开 Git 视图"}
+        data-tip={props.gitOpen ? "关闭 Git 视图（Esc）" : "打开 Git 视图"}
         onClick={props.onToggleGit}
       >
         <IconGit size={14} /> Git
       </button>
       <button
         class="topbar-btn"
-        title={props.theme === "dark" ? "切换到亮色" : "切换到暗色"}
+        data-tip={props.theme === "dark" ? "切换到亮色" : "切换到暗色"}
         aria-label="切换主题"
         onClick={props.onToggleTheme}
       >

@@ -103,6 +103,11 @@ export type GitCommitDetail = {
   commit: GitCommit;
   stats: GitStats;
   files: GitCommitFile[];
+  /**
+   * Message below the subject paragraph (`%b`), blank lines kept; empty when the
+   * commit has no body. With `commit.subject` this is the whole message.
+   */
+  body: string;
 };
 
 /** One rendered line of a patch, with the line number its gutter shows. */

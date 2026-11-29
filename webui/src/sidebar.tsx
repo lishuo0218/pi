@@ -538,7 +538,7 @@ export function Sidebar({
       <div
         key={s.path}
         class={`session-row${s.path === current ? " current" : ""}`}
-        title={s.path}
+        data-tip={s.path}
         onClick={() => {
           if (!busy) void switchTo(s.path);
         }}
@@ -547,12 +547,12 @@ export function Sidebar({
         <div class="session-row-top">
           <span class="session-row-name">{sessionLabel(s)}</span>
           {runningPaths.has(s.path) ? (
-            <span class="session-run-badge" title="运行中（后台继续运行）">
+            <span class="session-run-badge" data-tip="运行中（后台继续运行）">
               <span class="spinner" />
             </span>
           ) : null}
           {s.pinned ? (
-            <span class="session-pin-badge" title="已置顶">
+            <span class="session-pin-badge" data-tip="已置顶">
               <IconStar size={11} />
             </span>
           ) : null}
@@ -561,7 +561,7 @@ export function Sidebar({
           <span class="session-meta">{formatMtime(s.mtime)}</span>
           <span
             class="session-more"
-            title="更多操作"
+            data-tip="更多操作"
             onClick={(e) => openMenu(e, s)}
             onContextMenu={(e) => openMenu(e, s)}
           >
@@ -589,7 +589,7 @@ export function Sidebar({
         <button
           class="sidebar-new-btn"
           disabled={busy}
-          title="新建会话（可选择工作目录）"
+          data-tip="新建会话（可选择工作目录）"
           onClick={(e) => {
             e.stopPropagation();
             setShowNew(!showNew);
@@ -658,7 +658,7 @@ export function Sidebar({
                   <div class="session-group-head-row">
                     <button
                       class={`session-group-head${isCurrent ? " current" : ""}${isCollapsed ? " collapsed" : ""}`}
-                      title={g.cwd ?? g.name}
+                      data-tip={g.cwd ?? g.name}
                       onClick={() => toggleGroup(g.name)}
                     >
                       <span class="caret">
@@ -669,7 +669,7 @@ export function Sidebar({
                     </button>
                     <button
                       class="session-group-add"
-                      title={g.cwd ? `在 ${g.cwd} 创建新会话` : "该分组没有工作目录信息"}
+                      data-tip={g.cwd ? `在 ${g.cwd} 创建新会话` : "该分组没有工作目录信息"}
                       disabled={busy || !g.cwd}
                       onClick={() => void newSession(g.cwd ?? undefined)}
                     >
@@ -688,7 +688,7 @@ export function Sidebar({
       <div class="sidebar-bottom">
         <button
           class="sidebar-settings-btn"
-          title="运行设置"
+          data-tip="运行设置"
           onClick={(e) => {
             e.stopPropagation();
             setShowSettings(!showSettings);
@@ -749,7 +749,7 @@ export function Sidebar({
           </div>
         ) : null}
       </div>
-      <div class="sidebar-resizer" title="拖动调整宽度" onPointerDown={startResize} />
+      <div class="sidebar-resizer" data-tip="拖动调整宽度" onPointerDown={startResize} />
       {menu ? (
         <ContextMenu
           x={menu.x}

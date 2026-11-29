@@ -100,7 +100,7 @@ export function FileTree({
         <span class="side-section-title">文件</span>
         <button
           class="side-refresh"
-          title="重新读取目录与 git 状态"
+          data-tip="重新读取目录与 git 状态"
           aria-label="刷新目录"
           onClick={() => bumpTreeRevision()}
         >
@@ -117,7 +117,7 @@ export function FileTree({
               name={cwdName(cwd)}
               path=""
               depth={0}
-              title={cwd}
+              tip={cwd}
               theme={theme}
               cwd={cwd}
               prefix={prefix}
@@ -208,7 +208,7 @@ function DirNode({
   name,
   path,
   depth,
-  title,
+  tip,
   theme,
   cwd,
   prefix,
@@ -217,7 +217,8 @@ function DirNode({
   name: string;
   path: string;
   depth: number;
-  title?: string;
+  /** Full path the row shows on hover; defaults to the name. */
+  tip?: string;
   theme: Theme;
   /** pi's working directory; tree paths are relative to it. */
   cwd: string;
@@ -271,7 +272,7 @@ function DirNode({
         <button
           class="tree-row"
           style={indent(depth)}
-          title={title ?? name}
+          data-tip={tip ?? name}
           draggable
           onDragStart={(e) => startPathDrag(e, pathDragPath(cwd, path))}
           onClick={() => setWanted(!wanted)}
@@ -279,7 +280,7 @@ function DirNode({
         >
           <FolderGlyph open={open} loading={loading} />
           <span class="tree-name">{name}</span>
-          {change === null ? null : <span class={`tree-dot ${change}`} title={dotTitle(change)} />}
+          {change === null ? null : <span class={`tree-dot ${change}`} data-tip={dotTitle(change)} />}
         </button>
       ) : (
         <NameInput
@@ -426,7 +427,7 @@ function FileRow({
     <button
       class="tree-row file-row"
       style={indent(depth)}
-      title={path}
+      data-tip={path}
       draggable
       onDragStart={(e) => startPathDrag(e, pathDragPath(cwd, path))}
       onClick={() => openPreview(path)}

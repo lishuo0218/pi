@@ -125,7 +125,7 @@ export function BashCard({ run }: { run: BashRun }): JSX.Element {
         </span>
         {run.running ? <span class="spinner" /> : null}
         <IconTerminal size={13} />
-        <span class="bash-line" title={commandLine}>
+        <span class="bash-line" data-tip={commandLine}>
           {commandLine || "bash"}
         </span>
         <span class="bash-end">

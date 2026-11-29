@@ -1,9 +1,14 @@
-// Commit strip above the patch: author, date, parent links and the commit's file
-// list with line counts. The patch below is the whole commit, so a file in the
-// list scrolls to its header there; scrolling the patch highlights the file the
-// reader is in.
+// Commit strip above the patch: the message, author, date, parent links and the
+// commit's file list with line counts. The patch below is the whole commit, so a
+// file in the list scrolls to its header there; scrolling the patch highlights
+// the file the reader is in.
+//
+// The message body and the line counts are reads of their own, so they live here
+// rather than in the history row's tooltip: this pane is the only place that
+// loads them, and it loads them when a commit is opened.
 import type { JSX } from "preact";
 import { CopyButton } from "../copy-button";
+import { renderCommitMarkdown, renderCommitSubject } from "../markdown";
 import { pathParts } from "./path-parts";
 import type { GitStore } from "./store";
 
@@ -27,7 +32,7 @@ export function GitCommitDetail({ store }: { store: GitStore }): JSX.Element | n
               <button
                 class="gv-link"
                 key={parent}
-                title={`打开提交 ${parent}`}
+                data-tip={`打开提交 ${parent}`}
                 onClick={() => void store.openCommit(parent)}
               >
                 {parent.slice(0, 7)}
@@ -47,6 +52,19 @@ export function GitCommitDetail({ store }: { store: GitStore }): JSX.Element | n
         <CopyButton class="gv-mini" text={selection.commit.sha} label="sha" />
       </div>
       {detail.kind === "error" ? <p class="gv-detail-error">{detail.error}</p> : null}
+      <div class="gv-detail-message">
+        {/* The subject as one inline line: `#123` is a reference, not a heading. */}
+        <div
+          class="gv-detail-subject md-body"
+          dangerouslySetInnerHTML={{ __html: renderCommitSubject(commit.subject) }}
+        />
+        {ready === null || ready.body === "" ? null : (
+          <div
+            class="gv-detail-body md-body"
+            dangerouslySetInnerHTML={{ __html: renderCommitMarkdown(ready.body) }}
+          />
+        )}
+      </div>
       {ready === null || ready.files.length === 0 ? null : (
         <div class="gv-detail-files">
           <button
@@ -61,7 +79,7 @@ export function GitCommitDetail({ store }: { store: GitStore }): JSX.Element | n
               <button
                 class={`gv-detail-file${selection.file === file.path ? " active" : ""}`}
                 key={file.path}
-                title={file.path}
+                data-tip={file.path}
                 onClick={() => store.focusCommitFile(file.path)}
               >
                 <span class="gv-path">

@@ -52,13 +52,13 @@ function LineStats({ stats }: { stats: GitLineStats | null }): JSX.Element | nul
 
 /** One icon-only row action; stops the click so it never opens the patch. */
 function RowButton({
-  title,
+  tip,
   danger = false,
   disabled,
   onClick,
   children,
 }: {
-  title: string;
+  tip: string;
   danger?: boolean;
   disabled: boolean;
   onClick: () => void;
@@ -67,8 +67,8 @@ function RowButton({
   return (
     <button
       class={`gv-icon-btn${danger ? " danger" : ""}`}
-      title={title}
-      aria-label={title}
+      data-tip={tip}
+      aria-label={tip}
       disabled={disabled}
       onClick={(event) => {
         event.stopPropagation();
@@ -159,7 +159,7 @@ function GroupHead({
 
   return (
     <div class="gv-group-head">
-      <button class="gv-group-toggle" onClick={onToggle} title={collapsed ? "展开" : "折叠"}>
+      <button class="gv-group-toggle" onClick={onToggle} data-tip={collapsed ? "展开" : "折叠"}>
         <span class={`caret gv-caret${collapsed ? "" : " open"}`}>
           <IconChevron />
         </span>
@@ -169,7 +169,7 @@ function GroupHead({
       <div class="gv-group-actions">
         {section.key === "conflicts" ? (
           <RowButton
-            title="全部标记已解决（暂存）"
+            tip="全部标记已解决（暂存）"
             disabled={busy}
             onClick={() => void store.stage(paths)}
           >
@@ -178,7 +178,7 @@ function GroupHead({
         ) : null}
         {section.key === "staged" ? (
           <RowButton
-            title="全部取消暂存"
+            tip="全部取消暂存"
             disabled={busy}
             onClick={() => void store.unstage(paths)}
           >
@@ -187,12 +187,12 @@ function GroupHead({
         ) : null}
         {section.key === "changes" ? (
           <>
-            <RowButton title="全部暂存" disabled={busy} onClick={() => void store.stage(paths)}>
+            <RowButton tip="全部暂存" disabled={busy} onClick={() => void store.stage(paths)}>
               <IconStage />
             </RowButton>
             {changed.length === 0 ? null : (
               <RowButton
-                title={`丢弃 ${changed.length} 个文件的改动`}
+                tip={`丢弃 ${changed.length} 个文件的改动`}
                 danger
                 disabled={busy}
                 onClick={() =>
@@ -204,7 +204,7 @@ function GroupHead({
             )}
             {untracked.length === 0 ? null : (
               <RowButton
-                title={`删除 ${untracked.length} 个未跟踪文件`}
+                tip={`删除 ${untracked.length} 个未跟踪文件`}
                 danger
                 disabled={busy}
                 onClick={() =>
@@ -250,7 +250,7 @@ function FileRow({
       class={`gv-file${active ? " active" : ""}${side === null ? " static" : ""}${section.key === "conflicts" ? " conflict" : ""}`}
       role={side === null ? undefined : "button"}
       tabIndex={side === null ? undefined : 0}
-      title={path}
+      data-tip={path}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -268,7 +268,7 @@ function FileRow({
       <span class="gv-row-actions">
         {side === null ? (
           <RowButton
-            title="标记已解决（暂存）"
+            tip="标记已解决（暂存）"
             disabled={store.busy}
             onClick={() => void store.stage([file.path])}
           >
@@ -277,7 +277,7 @@ function FileRow({
         ) : null}
         {side === "worktree" ? (
           <RowButton
-            title={untracked ? "跟踪文件" : "暂存"}
+            tip={untracked ? "跟踪文件" : "暂存"}
             disabled={store.busy}
             onClick={() => void store.stage([file.path])}
           >
@@ -285,13 +285,13 @@ function FileRow({
           </RowButton>
         ) : null}
         {side === "index" ? (
-          <RowButton title="取消暂存" disabled={store.busy} onClick={() => void store.unstage([file.path])}>
+          <RowButton tip="取消暂存" disabled={store.busy} onClick={() => void store.unstage([file.path])}>
             <IconUnstage />
           </RowButton>
         ) : null}
         {side !== "worktree" ? null : untracked ? (
           <RowButton
-            title="删除文件"
+            tip="删除文件"
             danger
             disabled={store.busy}
             onClick={() => store.requestDiscard([file.path], "untracked", `删除 ${file.path}？`)}
@@ -300,7 +300,7 @@ function FileRow({
           </RowButton>
         ) : (
           <RowButton
-            title="丢弃改动"
+            tip="丢弃改动"
             danger
             disabled={store.busy}
             onClick={() => store.requestDiscard([file.path], "worktree", `丢弃 ${file.path} 的改动？`)}

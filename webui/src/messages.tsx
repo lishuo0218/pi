@@ -273,7 +273,7 @@ function ToolResultBlock({
 /** A path chip in a sent message: the file's icon and name, the path on hover. */
 function PathChip({ path, theme }: { path: string; theme: Theme }): JSX.Element {
   return (
-    <span class="path-chip" data-path={path} title={path}>
+    <span class="path-chip" data-path={path} data-tip={path}>
       <FileIcon path={path} theme={theme} />
       {splitPath(path).name}
     </span>
@@ -325,7 +325,7 @@ export function MessageView({
           {onFork && text ? (
             <button
               class="fork-btn"
-              title="从此消息分叉新分支"
+              data-tip="从此消息分叉新分支"
               onClick={() => onFork(text, forkOccurrence ?? 0)}
             >
               ⤷ 分叉
@@ -353,7 +353,7 @@ export function MessageView({
       // The compaction boundary: everything above was summarized into this.
       const summary = message as CompactionSummaryMessage;
       return (
-        <div class="compaction-divider narrow" title={summary.summary}>
+        <div class="compaction-divider narrow" data-tip={summary.summary}>
           上下文已压缩（原 {summary.tokensBefore} tokens） · 加载更早可查看压缩前消息
         </div>
       );

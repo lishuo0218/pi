@@ -43,7 +43,7 @@ export function TurnFilesCard({
     <div class={`turn-files-card${open ? " open" : ""}`}>
       <button
         class="turn-files-head sum"
-        title={open ? "收起本轮的改动" : "展开本轮的改动"}
+        data-tip={open ? "收起本轮的改动" : "展开本轮的改动"}
         onClick={onToggle}
         aria-expanded={open}
       >
@@ -64,11 +64,11 @@ export function TurnFilesCard({
               <li key={file.path}>
                 <button
                   class="file-item"
-                  title={diff === undefined ? `预览 ${file.path}` : `在预览中查看本轮的改动：${file.path}`}
+                  data-tip={diff === undefined ? `预览 ${file.path}` : `在预览中查看本轮的改动：${file.path}`}
                   onClick={() => openPreview(file.path, diff)}
                 >
                   <FileIcon path={file.path} theme={theme} />
-                  <PathLabel dir={dir} name={name} title={file.path} />
+                  <PathLabel dir={dir} name={name} tip={file.path} />
                   <LineStats added={file.added} removed={file.removed} />
                 </button>
               </li>

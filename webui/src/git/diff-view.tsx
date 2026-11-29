@@ -311,7 +311,7 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
         key={key}
         role="button"
         tabIndex={0}
-        title={target.path}
+        data-tip={target.path}
         onClick={toggle}
         onKeyDown={(event) => {
           if (event.key !== "Enter" && event.key !== " ") return;
@@ -446,19 +446,19 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
         <div class="gv-seg">
           <button
             class={layoutPref === "split" ? "on" : ""}
-            title="并排显示，窄于两栏时自动改为统一视图"
+            data-tip="并排显示，窄于两栏时自动改为统一视图"
             onClick={() => setGitDiffLayout("split")}
           >
             并排
           </button>
-          <button class={layoutPref === "unified" ? "on" : ""} title="统一显示" onClick={() => setGitDiffLayout("unified")}>
+          <button class={layoutPref === "unified" ? "on" : ""} data-tip="统一显示" onClick={() => setGitDiffLayout("unified")}>
             统一
           </button>
         </div>
         <button class="gv-tool" onClick={() => setExpanded(foldsOpen ? new Set<string>() : "all")}>
           {foldsOpen ? "折叠未改动" : "展开未改动"}
         </button>
-        <button class="gv-tool" title="查找（Ctrl+F）" onClick={() => setFindOpen(true)}>
+        <button class="gv-tool" data-tip="查找（Ctrl+F）" onClick={() => setFindOpen(true)}>
           查找
         </button>
         <span class="gv-grow" />
@@ -481,7 +481,7 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
           />
           <button
             class={`gv-find-flag${regex ? " on" : ""}`}
-            title="正则表达式"
+            data-tip="正则表达式"
             onClick={() => {
               setRegex(!regex);
               setCurrent(0);
@@ -491,7 +491,7 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
           </button>
           <button
             class={`gv-find-flag${matchCase ? " on" : ""}`}
-            title="区分大小写"
+            data-tip="区分大小写"
             onClick={() => {
               setMatchCase(!matchCase);
               setCurrent(0);
@@ -501,7 +501,7 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
           </button>
           <span
             class="gv-count"
-            title={scan.limited ? `命中过多，只列出前 ${HIT_LIMIT} 处，请细化关键词` : undefined}
+            data-tip={scan.limited ? `命中过多，只列出前 ${HIT_LIMIT} 处，请细化关键词` : undefined}
           >
             {query === ""
               ? ""
@@ -509,7 +509,7 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
           </span>
           <button
             class="gv-tool"
-            title="上一个（Shift+Enter）"
+            data-tip="上一个（Shift+Enter）"
             aria-label="上一个"
             disabled={hits.length === 0}
             onClick={() => step(-1)}
@@ -518,14 +518,14 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
           </button>
           <button
             class="gv-tool"
-            title="下一个（Enter）"
+            data-tip="下一个（Enter）"
             aria-label="下一个"
             disabled={hits.length === 0}
             onClick={() => step(1)}
           >
             ↓
           </button>
-          <button class="gv-tool" title="关闭（Esc）" aria-label="关闭查找" onClick={() => setFindOpen(false)}>
+          <button class="gv-tool" data-tip="关闭（Esc）" aria-label="关闭查找" onClick={() => setFindOpen(false)}>
             ✕
           </button>
         </div>

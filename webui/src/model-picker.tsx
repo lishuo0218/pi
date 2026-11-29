@@ -126,7 +126,7 @@ export function ModelPicker({
     <div class="mp" ref={rootRef}>
       <button
         class={`mp-btn${open ? " open" : ""}`}
-        title={model === null ? "未选择模型" : `${model.provider}/${model.id}`}
+        data-tip={model === null ? "未选择模型" : `${model.provider}/${model.id}`}
         aria-haspopup="true"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -150,7 +150,7 @@ export function ModelPicker({
                     role="option"
                     aria-selected={row.active}
                     disabled={!row.available}
-                    title={
+                    data-tip={
                       row.available
                         ? `${row.provider}/${row.id}`
                         : `${row.provider}/${row.id}（配置存在，但 pi 未加载：检查密钥和端点）`
@@ -164,7 +164,7 @@ export function ModelPicker({
                     <span class="mp-item-actions">
                       <button
                         class="mp-act"
-                        title="编辑模型"
+                        data-tip="编辑模型"
                         aria-label="编辑模型"
                         onClick={() => handOff(() => onEditModel(entry))}
                       >
@@ -172,7 +172,7 @@ export function ModelPicker({
                       </button>
                       <button
                         class="mp-act danger"
-                        title="删除模型"
+                        data-tip="删除模型"
                         aria-label="删除模型"
                         onClick={() => handOff(() => onDeleteModel(entry))}
                       >
@@ -192,7 +192,7 @@ export function ModelPicker({
                   <button
                     key={level}
                     class={`mp-level${level === thinkingLevel ? " active" : ""}`}
-                    title={level}
+                    data-tip={level}
                     onClick={() => onSetThinking(level)}
                   >
                     {thinkingLabel(level)}

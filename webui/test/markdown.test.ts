@@ -3,7 +3,12 @@
 // payloads an injected prompt can put into a message, and the markdown features
 // that must survive it.
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, renderMarkdownFile } from "../src/markdown.ts";
+import {
+  renderCommitMarkdown,
+  renderMarkdown,
+  renderMarkdownFile,
+  renderCommitSubject,
+} from "../src/markdown.ts";
 
 /** Payloads that must never reach the DOM as markup, a script or an event. */
 const PAYLOADS = [
@@ -100,6 +105,55 @@ describe("renderMarkdown features", () => {
 
   it("treats a single newline as a space in a markdown file", () => {
     expect(renderMarkdownFile("一\n二")).not.toContain("<br>");
+  });
+});
+
+describe("renderCommitMarkdown", () => {
+  it("renders structure and keeps author line breaks", () => {
+    const html = renderCommitMarkdown("改了什么\n为什么改\n\n- 一\n- 二");
+    // A hard-wrapped paragraph keeps its line break; a list is still a list.
+    expect(html).toContain("改了什么<br>为什么改");
+    expect(html).toContain("<li>一</li>");
+  });
+
+  it("highlights fenced code", () => {
+    expect(renderCommitMarkdown("```ts\nconst a = 1;\n```")).toContain('class="hljs language-ts"');
+  });
+
+  // A message is read by opening a diff: an image here would fetch its URL
+  // without the reader clicking anything.
+  it("turns an image into a link to its source", () => {
+    const html = renderCommitMarkdown("![截图](https://example.com/a.png)");
+    expect(html).not.toContain("<img");
+    expect(html).toContain('<a href="https://example.com/a.png"');
+    expect(html).toContain("截图");
+  });
+
+  it("links the source when the image has no alt text", () => {
+    expect(renderCommitMarkdown("![](https://example.com/a.png)")).toContain("https://example.com/a.png");
+  });
+
+  it("still strips an unsafe image source", () => {
+    expect(renderCommitMarkdown("![x](javascript:alert(1))").toLowerCase()).not.toContain("javascript:");
+  });
+});
+
+describe("renderCommitSubject", () => {
+  it("renders inline formatting", () => {
+    expect(renderCommitSubject("**breaking** 与 `code`")).toBe("<strong>breaking</strong> 与 <code>code</code>");
+  });
+
+  // `#123` and `- x` are subject text in a commit log, not a document.
+  it("leaves block syntax as literal text", () => {
+    expect(renderCommitSubject("#123 修复")).toBe("#123 修复");
+    expect(renderCommitSubject("- 第一条")).toBe("- 第一条");
+  });
+
+  // The subject never fetches either: a badge-sized markdown image is a link.
+  it("turns an image into a link", () => {
+    const html = renderCommitSubject("![x](https://example.com/a.png)");
+    expect(html).not.toContain("<img");
+    expect(html).toContain('<a href="https://example.com/a.png"');
   });
 });
 
