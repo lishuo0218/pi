@@ -1,18 +1,16 @@
 // Collapsed-bar frame shared by the read-only tool cards (read / grep / find /
 // ls): caret, status, label (icon or mono tool name), one-line title, right
-// side facts and duration, then the expandable body. The open choice is
-// remembered per card for the session; failures open on their own until the
-// user decides otherwise.
-import { useState } from "preact/hooks";
+// side facts and duration, then the expandable body. Failures open on their own
+// and, like everything else in the turn, fold when the turn ends; a click pins
+// the choice until then.
 import type { JSX } from "preact";
 import { Collapse } from "./collapse";
 import { buttonA11y } from "./a11y";
-
-/** Cards the user opened or closed stay that way across remounts (session only). */
-const openChoice = new Map<string, boolean>();
+import { IconChevron } from "./icons";
+import { useFold } from "./turn-fold";
 
 export type ToolFrameProps = {
-  /** Stable card id (toolCallId): keys the remembered open choice. */
+  /** Stable card id (toolCallId): keys the click that outlives a remount. */
   id: string;
   running: boolean;
   failed: boolean;
@@ -41,22 +39,23 @@ export function ToolFrame({
   openByDefault,
   children,
 }: ToolFrameProps): JSX.Element {
-  const [remembered, setRemembered] = useState<boolean | undefined>(() => openChoice.get(id));
   // A frame without a body (a single-line record) is not clickable at all.
   const expandable = children !== undefined;
-  const open = expandable && (remembered ?? (failed || (openByDefault ?? false)));
-  const toggle = (): void => {
-    openChoice.set(id, !open);
-    setRemembered(!open);
-  };
+  const { open: folded, toggle } = useFold(expandable && (failed || (openByDefault ?? false)), id);
+  const open = expandable && folded;
   return (
     <div class={`tool-frame${failed ? " error" : ""}${open ? " open" : ""}${expandable ? "" : " static"}`}>
       <div
-        class="frame-bar"
+        class="frame-bar sum"
         onClick={expandable ? toggle : undefined}
         {...(expandable ? buttonA11y(toggle) : {})}
         aria-expanded={expandable ? open : undefined}
       >
+        {expandable ? (
+          <span class="caret">
+            <IconChevron />
+          </span>
+        ) : null}
         {running ? <span class="spinner" /> : null}
         {label}
         <span class="frame-title" title={titleAttr}>

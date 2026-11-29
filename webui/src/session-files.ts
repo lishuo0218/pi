@@ -3,6 +3,7 @@
 // so nothing extra has to be wired for hydration after a session switch or a
 // page reload.
 import { formatLineDiff } from "./diff-engine";
+import { MUTATING_TOOLS, pathKey } from "./file-tools";
 import { toolPathArg } from "./path-label";
 import type { ToolExecution, ToolStore, TurnInfo } from "./tool-store";
 
@@ -27,14 +28,6 @@ export type SessionTurn = TurnInfo & {
 export type SessionFiles = {
   turns: SessionTurn[];
 };
-
-/** Tools that write to a file: pi's edit/write plus edit variants. */
-const MUTATING_TOOLS = new Set(["edit", "write", "multi_edit"]);
-
-/** Dedupe key: tools may report the same Windows path in either case. */
-function pathKey(path: string): string {
-  return path.replaceAll("\\", "/").toLowerCase();
-}
 
 /** Line counts of a pi display diff: "+" rows added, "-" rows removed. */
 function diffLines(diff: string): { added: number; removed: number } {

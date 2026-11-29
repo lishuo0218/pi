@@ -1,6 +1,6 @@
 // Message rendering: user text + images, assistant markdown body with role
 // row / thinking collapse / usage, inline tool cards from the tool store.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { useSyncExternalStore } from "preact/compat";
 import { Fragment } from "preact";
 import type { JSX } from "preact";
@@ -16,7 +16,7 @@ import type {
   ToolResultMessage,
   UserMessage,
 } from "./protocol";
-import { IconThinking } from "./icons";
+import { IconChevron, IconThinking } from "./icons";
 import { Collapse } from "./collapse";
 import { buttonA11y } from "./a11y";
 import { renderMarkdown } from "./markdown";
@@ -27,6 +27,7 @@ import { FileIcon } from "./file-icon";
 import { splitPath } from "./path-label";
 import type { Theme } from "./theme";
 import { userParts } from "./user-chips";
+import { useFold } from "./turn-fold";
 
 export function formatTime(ts: number): string {
   const d = new Date(ts);
@@ -69,10 +70,9 @@ export function ThinkingBlock({
   /** This block is still receiving thinking deltas: it opens on its own and follows its tail. */
   live: boolean;
 }): JSX.Element {
-  // A click overrides the automatic behaviour for the rest of this block's life, i.e. until the row unmounts.
-  const [manual, setManual] = useState<boolean | null>(null);
+  // Open while it streams, then shut with the rest of the turn; a click pins it.
+  const { open, toggle } = useFold(live);
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const open = manual ?? live;
   useEffect(() => {
     const body = bodyRef.current;
     if (body && live && open) body.scrollTop = body.scrollHeight;
@@ -80,7 +80,10 @@ export function ThinkingBlock({
   if (!content.thinking) return <div />;
   return (
     <div class={`thinking${open ? " open" : ""}${live ? " live" : ""}`}>
-      <div class="summary" onClick={() => setManual(!open)} {...buttonA11y(() => setManual(!open))} aria-expanded={open}>
+      <div class="summary sum" onClick={toggle} {...buttonA11y(toggle)} aria-expanded={open}>
+        <span class="caret">
+          <IconChevron />
+        </span>
         <IconThinking />
         {live ? "思考中…" : "已思考"}
       </div>
@@ -154,8 +157,8 @@ export function AssistantContentBlock({
     // name would lose the command/path.
     const summary = toolSummary(call.arguments);
     return (
-      <div class="tool-card done">
-        <div class="tool-head">
+      <div class="tool-card done static">
+        <div class="tool-head sum">
           <span class="tool-name">{call.name}</span>
           {summary ? <span class="tool-summary">{summary}</span> : null}
         </div>
@@ -204,6 +207,7 @@ function AssistantBlock({
   toolStore,
   atTurnEnd,
   hidden,
+  end,
 }: {
   message: AssistantMessage;
   toolStore: ToolStore;
@@ -211,6 +215,8 @@ function AssistantBlock({
   atTurnEnd: boolean;
   /** Content indices a folding group took over; they are not drawn here. */
   hidden: number[];
+  /** This unit holds the message's end, so it draws the footer / running line. */
+  end: boolean;
 }): JSX.Element {
   const skip = hidden.length === 0 ? null : new Set(hidden);
   return (
@@ -218,7 +224,7 @@ function AssistantBlock({
       {message.content.map((_, i) => (skip?.has(i) ? null : (
         <AssistantContentBlock key={i} message={message} index={i} toolStore={toolStore} />
       )))}
-      <AssistantTail message={message} atTurnEnd={atTurnEnd} />
+      {end ? <AssistantTail message={message} atTurnEnd={atTurnEnd} /> : null}
     </div>
   );
 }
@@ -282,6 +288,7 @@ export function MessageView({
   forkOccurrence,
   atTurnEnd,
   hidden,
+  end,
 }: {
   message: AgentMessage;
   toolStore: ToolStore;
@@ -293,6 +300,8 @@ export function MessageView({
   atTurnEnd?: boolean;
   /** Assistant content indices a folding group took over (see activity-groups). */
   hidden?: number[];
+  /** Draw the message's end (running line, error, footer); false for a split slice. */
+  end?: boolean;
 }): JSX.Element | null {
   switch (message.role) {
     case "user": {
@@ -332,6 +341,7 @@ export function MessageView({
           toolStore={toolStore}
           atTurnEnd={atTurnEnd ?? false}
           hidden={hidden ?? []}
+          end={end ?? true}
         />
       );
     case "toolResult":

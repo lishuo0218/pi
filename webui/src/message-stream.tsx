@@ -16,6 +16,7 @@ import { sessionFiles, type SessionTurn } from "./session-files";
 import { Logo } from "./logo";
 import { TurnFilesCard } from "./turn-files-card";
 import { getPiCwd } from "./pi-cwd";
+import { endTurn } from "./turn-fold";
 import type { Theme } from "./theme";
 
 /** Rows mounted at first; "load earlier" grows the slice by 100. */
@@ -130,6 +131,12 @@ export function MessageStream({
     () => tools.version,
   );
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  // The turn is over: every fold in the transcript shuts (turn-fold.ts).
+  const wasRunning = useRef(running);
+  useEffect(() => {
+    if (wasRunning.current && !running) endTurn();
+    wasRunning.current = running;
+  }, [running]);
   const [follow, setFollow] = useState(true);
   // 分区懒渲染 (PRD 性能): only the tail slice is mounted; "加载更早" grows it.
   const [visibleCount, setVisibleCount] = useState(FIRST_SLICE);
@@ -257,6 +264,7 @@ export function MessageStream({
                     row={unit.row}
                     theme={theme}
                     hidden={unit.hidden}
+                    end={unit.end}
                     onFork={onFork}
                     forkOccurrence={derived.forkOccurrence.get(unit.id) ?? 0}
                     atTurnEnd={derived.turnEndUnits.has(unit.id)}
@@ -291,6 +299,7 @@ function RowView({
   row,
   theme,
   hidden,
+  end,
   onFork,
   forkOccurrence,
   atTurnEnd,
@@ -299,6 +308,8 @@ function RowView({
   theme: Theme;
   /** Content a folding group above took over; not drawn here. */
   hidden: number[];
+  /** This unit holds the message's end: footer, running line, error. */
+  end: boolean;
   onFork: (text: string, occurrence: number) => void;
   forkOccurrence: number;
   atTurnEnd: boolean;
@@ -309,6 +320,7 @@ function RowView({
       toolStore={tools}
       theme={theme}
       hidden={hidden}
+      end={end}
       onFork={onFork}
       forkOccurrence={forkOccurrence}
       atTurnEnd={atTurnEnd}

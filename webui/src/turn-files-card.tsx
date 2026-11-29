@@ -42,9 +42,10 @@ export function TurnFilesCard({
   return (
     <div class={`turn-files-card${open ? " open" : ""}`}>
       <button
-        class="turn-files-head"
+        class="turn-files-head sum"
         title={open ? "收起本轮的改动" : "展开本轮的改动"}
         onClick={onToggle}
+        aria-expanded={open}
       >
         <span class="caret">
           <IconChevron />

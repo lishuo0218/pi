@@ -1,12 +1,14 @@
-// Edit tool card: collapsed-bar style (类 Claude.ai). Expanded by default, one
-// bar with status, file path, +N −M stats and the layout toggle above the diff
-// (per-line syntax highlight, word-level change highlight); a user's collapse is
-// remembered per card for its lifetime. While the tool runs (or while its
-// arguments still stream), the bridge computes a preview diff from the call args
-// and the card shows it as-is; when that preview is unavailable the card falls
-// back to a diff of the call's own texts, marked as an estimate. The
-// authoritative result diff replaces it seamlessly. The bar's preview button
-// opens the same diff in the right column, with the file content one click away.
+// Edit tool card: collapsed-bar style (类 Claude.ai). Open while the call runs,
+// one bar with status, file path and +N −M stats; the layout toggle and the
+// preview button exist only while the card is open, so a folded card is just its
+// one line. The diff below the bar (per-line syntax highlight, word-level change
+// highlight) is replaced seamlessly when the result arrives. The turn's end
+// shuts the card and a click pins the choice for the rest of that turn. While the
+// tool runs (or while its arguments still stream), the bridge computes a preview
+// diff from the call args and the card shows it as-is; when that preview is
+// unavailable the card falls back to a diff of the call's own texts, marked as
+// an estimate. The preview button opens the same diff in the right column, with
+// the file content one click away.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import type { ToolExecution } from "./tool-store";
@@ -16,14 +18,12 @@ import { getPiCwd, onPiCwdChange } from "./pi-cwd";
 import { formatLineDiff } from "./diff-engine";
 import { langForPath } from "./highlight";
 import { PathLabel, relativeToCwd, splitPath, toolPathArg } from "./path-label";
-import { IconColumns, IconEdit, IconEye } from "./icons";
+import { IconChevron, IconColumns, IconEdit, IconEye } from "./icons";
 import { Collapse } from "./collapse";
 import { openPreview } from "./preview-target";
 import { DiffView, diffStats, parseRows } from "./diff-view";
 import { buttonA11y } from "./a11y";
-
-/** Cards the user explicitly collapsed stay collapsed across state updates. */
-const collapsedIds = new Set<string>();
+import { useFold } from "./turn-fold";
 
 /** One in-flight preview per running edit; survives card remounts. */
 const previewCache = new Map<string, Promise<string | undefined>>();
@@ -88,7 +88,8 @@ function argsDiff(request: PreviewRequest): string {
 export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
   const running = exec.state === "running";
   const isError = exec.isError;
-  const [open, setOpen] = useState(() => !collapsedIds.has(exec.toolCallId));
+  // Open while the call runs; the turn's end shuts it (see turn-fold.ts).
+  const { open, toggle: toggleFold } = useFold(running, exec.toolCallId);
   const [layout, setLayoutState] = useState<DiffLayout>(getDiffLayout);
   useEffect(() => onDiffLayoutChange(() => setLayoutState(getDiffLayout())), []);
 
@@ -133,13 +134,11 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
     container.scrollTop += rect.top - crect.top - 8;
   };
   const toggle = (): void => {
-    const next = !open;
-    setOpen(next);
-    scrolled.current = !next;
-    if (next) collapsedIds.delete(exec.toolCallId);
-    else collapsedIds.add(exec.toolCallId);
+    // Opening a shut card scrolls its first change into view once.
+    scrolled.current = open;
+    toggleFold();
   };
-  // Default-open cards scroll once, when the diff area first exists.
+  // A card opened by the user scrolls its first change into view once.
   useEffect(() => {
     if (!open || scrolled.current || !diffRef.current) return;
     scrolled.current = true;
@@ -153,7 +152,10 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
 
   return (
     <div class={`edit-card ${running ? "running" : isError ? "error" : "done"}${open ? " open" : ""}`}>
-      <div class="edit-bar" onClick={toggle} {...buttonA11y(toggle)} aria-expanded={open}>
+      <div class="edit-bar sum" onClick={toggle} {...buttonA11y(toggle)} aria-expanded={open}>
+        <span class="caret">
+          <IconChevron />
+        </span>
         {running ? <span class="spinner" /> : null}
         <IconEdit size={13} />
         {meta.raw ? <PathLabel dir={meta.dir} name={meta.name} title={meta.raw} /> : (
@@ -176,7 +178,7 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
         {exec.durationMs != null && !running ? (
           <span class="tool-duration">{(exec.durationMs / 1000).toFixed(1)}s</span>
         ) : null}
-        {meta.raw ? (
+        {meta.raw && open ? (
           <button
             class="edit-layout"
             title={diff === undefined ? "预览该文件" : "预览这次改动"}
@@ -196,7 +198,7 @@ export function EditCard({ exec }: { exec: ToolExecution }): JSX.Element {
             预览
           </button>
         ) : null}
-        {diff !== undefined ? (
+        {diff !== undefined && open ? (
           <button
             class="edit-layout"
             title={layout === "split" ? "切换为单栏对比" : "切换为双栏对比"}

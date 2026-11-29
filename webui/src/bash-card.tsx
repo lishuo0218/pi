@@ -1,24 +1,22 @@
 // Bash card: the single display for every bash run in the UI (tool calls and
-// bashExecution transcript rows). Collapsed it is one bar
-// (status, terminal icon, one-line command, failure badge, duration, copy
-// buttons on hover) over the last few lines of output; expanded it is a
-// terminal (prompt line, output tail, pi's truncation note). Colour stays grey
-// except the prompt and the failure badge, which carry the shell's semantics.
+// bashExecution transcript rows). Collapsed it is exactly one line (status,
+// terminal icon, one-line command, failure badge, duration, copy buttons on
+// hover); expanded it is a terminal (prompt line, output tail, pi's truncation
+// note). Colour stays grey except the prompt and the failure badge, which carry
+// the shell's semantics. A finished run folds to its one line when the turn ends.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
-import { IconTerminal } from "./icons";
+import { IconChevron, IconTerminal } from "./icons";
 import { CopyButton } from "./copy-button";
 import { Collapse } from "./collapse";
 import { fadeSwap } from "./fade-swap";
 import { buttonA11y } from "./a11y";
+import { useFold } from "./turn-fold";
 import type { BashExecutionMessage } from "./protocol";
 import type { ToolExecution } from "./tool-store";
 
 /** Lines kept in the expanded terminal before older output folds away. */
 const TAIL_LINES = 500;
-
-/** Lines kept under a collapsed card; pi's TUI keeps five. */
-const PREVIEW_LINES = 5;
 
 /** pi's truncation counts for the model-facing output (details.truncation). */
 export type BashTruncation = { outputLines: number; totalLines: number };
@@ -104,11 +102,9 @@ function lastLines(text: string, limit: number): { text: string; hidden: number;
 
 export function BashCard({ run }: { run: BashRun }): JSX.Element {
   const failed = run.status !== undefined || (run.exitCode !== undefined && run.exitCode !== 0);
-  // A run opens while it streams and stays open if it failed.
-  const auto = run.running || failed;
-  // null = follow the run state; a click pins the choice for this card.
-  const [manual, setManual] = useState<boolean | null>(null);
-  const open = manual ?? auto;
+  // A run opens while it streams and stays open if it failed; the turn's end
+  // shuts it, and a click pins the choice until then.
+  const { open, toggle } = useFold(run.running || failed);
   const [showAll, setShowAll] = useState(false);
   const terminalRef = useRef<HTMLDivElement | null>(null);
   const commandLine = oneLine(run.command);
@@ -120,11 +116,13 @@ export function BashCard({ run }: { run: BashRun }): JSX.Element {
   }, [run.output, run.running, open]);
 
   const output = useMemo(() => lastLines(run.output, showAll ? Infinity : TAIL_LINES), [run.output, showAll]);
-  const preview = useMemo(() => lastLines(run.output, PREVIEW_LINES), [run.output]);
 
   return (
     <div class={`bash-card${open ? " open" : ""}${run.running ? " running" : ""}${failed ? " error" : ""}`}>
-      <div class="bash-bar" onClick={() => setManual(!open)} {...buttonA11y(() => setManual(!open))} aria-expanded={open}>
+      <div class="bash-bar sum" onClick={toggle} {...buttonA11y(toggle)} aria-expanded={open}>
+        <span class="caret">
+          <IconChevron />
+        </span>
         {run.running ? <span class="spinner" /> : null}
         <IconTerminal size={13} />
         <span class="bash-line" title={commandLine}>
@@ -168,12 +166,6 @@ export function BashCard({ run }: { run: BashRun }): JSX.Element {
               {run.fullOutputPath ? ` · 完整输出：${run.fullOutputPath}` : ""}
             </div>
           ) : null}
-        </div>
-      </Collapse>
-      <Collapse open={!open && preview.lines > 0}>
-        <div class="bash-preview" onClick={() => setManual(true)} {...buttonA11y(() => setManual(true))}>
-          <pre class="bash-output">{preview.text}</pre>
-          {preview.hidden > 0 ? <div class="bash-more-line">⋯ 前 {preview.hidden} 行</div> : null}
         </div>
       </Collapse>
     </div>

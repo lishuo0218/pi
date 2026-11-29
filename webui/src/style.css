@@ -27,8 +27,8 @@
   --c-lane-6: #2f8b9e;
   --c-lane-7: #8f7d2e;
   --c-lane-8: #b0588c;
-  /* 用户气泡底（DESIGN.md §5.1 为文档流，按用户决策用户侧改用靠右窄气泡） */
-  --c-bubble-bg: #f7f7f5;
+  /* 用户气泡底（比页面底色深/亮一档，无边框也看得出气泡） */
+  --c-bubble-bg: #f2f2ee;
   /* 间距阶梯 */
   --sp-1: 4px;
   --sp-2: 8px;
@@ -100,7 +100,7 @@
   --c-lane-6: #63c1d0;
   --c-lane-7: #cfbb63;
   --c-lane-8: #dd8fba;
-  --c-bubble-bg: #1d1d1c;
+  --c-bubble-bg: #242422;
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 2px 12px rgba(0, 0, 0, 0.5);
   --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -423,7 +423,9 @@ body {
   border-color: var(--c-error);
 }
 
-/* === 消息流 === */
+/* === 消息流 ===
+   文档流：agent 的输出直接铺在页面上，只有 user 用右侧小气泡。两者之间不画卡片
+   边框、不加气泡阴影，层级只靠字号、字重、灰阶与留白；唯一的线是轮次分隔线。 */
 .stream-scroll {
   position: absolute;
   inset: 56px 0 0 0;
@@ -433,63 +435,60 @@ body {
   overflow-y: auto;
 }
 
+/* 流本身不留大间隔：轮次之间由 user 行的分隔线负责，块之间统一 10px */
 .stream {
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: var(--sp-5) clamp(12px, 3vw, var(--sp-4)) var(--sp-3);
+  padding: 40px clamp(16px, 3vw, 28px) 56px;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-5);
+  gap: 10px;
 }
 
-/* Agent 消息整体收拢块：贴消息流左边界，用户气泡贴右边界，两侧各成一条竖线；
-   块内正文另有行长上限（见 .stream .md-body），代码与工具卡片仍用整块宽度 */
+/* 流里的块占满整列：正文、工具卡片、diff 都用满宽度，不再第二层收窄 */
 .narrow {
-  max-width: 84%;
   width: 100%;
-  align-self: flex-start;
-}
-/* 窄窗口下 94%、内边距、84% 三层收窄会把正文挤到半屏，块宽回到整列 */
-@media (max-width: 900px) {
-  .narrow {
-    max-width: 100%;
-  }
+  max-width: 100%;
 }
 
-/* 正文行长：宽屏上一行 140 字不利于扫读，收到 78ch；超出的代码块横向滚动 */
-.stream .md-body {
-  max-width: 78ch;
-}
-
-/* 用户消息：窄气泡，右边缘与消息流内容列右边缘对齐；
-   最大宽度双重限制：视口占比 + 480px 硬上限 */
+/* 用户消息：右侧小气泡，气泡上沿就是轮次分隔线；第一轮不画线。
+   宽度双重限制：列宽的 72% + 560px 硬上限 */
 .msg-user-row {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--sp-1);
-  position: relative;
+  gap: 6px;
+  margin-top: 36px;
+  padding-top: 24px;
+  border-top: 1px solid var(--c-border);
+}
+.stream > .msg-user-row:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
 }
 .msg-user {
-  align-self: flex-end;
-  max-width: min(65%, 480px);
+  max-width: min(72%, 560px);
   background: var(--c-bubble-bg);
-  border-radius: var(--r-lg);
-  padding: var(--sp-3) var(--sp-4);
+  border-radius: 14px 14px 4px 14px;
+  padding: 10px 14px;
   font-size: 15px;
   line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-/* assistant 消息 */
+/* assistant：没有容器，就是页面上的一段文字。块之间 10px，段落之间 14px。 */
 .msg-assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   font-size: 15px;
-  line-height: 1.7;
+  line-height: 1.8;
 }
-/* 一轮结束后的元信息：时间 · token/费用，右对齐小灰字。 */
+
+/* 一轮结束后的元信息：右对齐的 mono 小灰字。 */
 .turn-meta {
-  margin-top: var(--sp-3);
   text-align: right;
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -497,93 +496,96 @@ body {
   user-select: text;
 }
 
-.msg-assistant p {
-  margin-bottom: 12px;
-}
-.msg-assistant p:last-child {
-  margin-bottom: 0;
-}
-.msg-assistant code.inline {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  background: var(--c-bg-inset);
-  padding: 1px 6px;
-  border-radius: 4px;
-}
-
-/* 思考 + 命令的折叠组：一行摘要，展开后原位显示原有的思考块和工具卡片。
-   .narrow 让它与消息正文左边界对齐（见 activity-group.tsx）。 */
-.activity-head {
+/* === 摘要行 ===
+   思考、折叠组、工具卡、回合改动卡折叠后都是一行 13px 灰字，caret 在最左。
+   悬停整行提亮；负外边距让底色溢出到行外，文字位置不动。 */
+.sum {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: 8px;
+  min-width: 0;
+  margin-inline: -8px;
+  padding: 3px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--c-fg-secondary);
+  text-align: left;
   cursor: pointer;
   user-select: none;
-  font-size: 13px;
+}
+.sum:hover {
+  background: var(--c-bg-subtle);
+  color: var(--c-fg);
+}
+/* 摘要行里的图标：灰阶，不参与收缩 */
+.sum > .ui-icon {
+  flex: none;
   color: var(--c-fg-secondary);
 }
+/* 展开态：所有带 aria-expanded 的摘要行共用同一个 caret 旋转 */
+[aria-expanded="true"] > .caret {
+  transform: rotate(90deg);
+}
+
+/* 展开后的正文：缩进到摘要文字起点（caret 12px + 8px 间距），不再有边框和分隔线 */
+.activity-body,
+.thinking .body,
+.frame-body,
+.tool-body,
+.bash-terminal,
+.edit-diff,
+.turn-files-body,
+.ask-body {
+  margin-top: 6px;
+  margin-left: 20px;
+}
+.activity-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 折叠组：思考 + 命令收起成一行；展开后成员块之间 8px。 */
 .activity.live .activity-head {
   color: var(--c-fg);
 }
-.activity.open .activity-head .caret {
-  transform: rotate(90deg);
-}
-.activity-body {
-  margin-top: var(--sp-2);
-}
-/* 组内的块自带下边距，最后一块的间距由组承担，避免双重留白。 */
-.activity-body > *:last-child {
-  margin-bottom: 0;
-}
 
-/* thinking 折叠块：pi TUI 的语言——斜体、比答案暗一档、没有边框。
-   折叠态就是一行可点的灰字（整行热区），展开是斜体 markdown，40vh 内滚动。 */
+/* thinking：pi TUI 的语言——斜体、比答案暗一档、没有边框。
+   折叠态是一行可点的灰字，展开是斜体 markdown，40vh 内滚动。 */
 .thinking {
-  padding: var(--sp-1) 0;
   font-size: 13px;
   font-style: italic;
   color: var(--c-fg-secondary);
-  margin-bottom: var(--sp-3);
-}
-.thinking .summary {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  /* 整行可点；负向内缩让折叠行的文字与展开后的正文左边对齐。 */
-  margin-inline: -6px;
-  padding-inline: 6px;
-  border-radius: var(--r-sm);
-  cursor: pointer;
-  user-select: none;
-}
-.thinking .summary:hover {
-  background: var(--c-bg-subtle);
-  color: var(--c-fg);
 }
 .thinking.live .summary {
   color: var(--c-fg);
 }
 .thinking .body {
-  margin-top: 6px;
   /* Expanded thinking is capped, it scrolls inside instead of pushing the stream: the tail follows while live. */
   max-height: 40vh;
   overflow-y: auto;
+  font-style: italic;
+  color: var(--c-fg-secondary);
 }
 /* 思考正文按 markdown 渲染：字号跟随 thinking，标题不放大。 */
 .thinking .md-body {
   font-size: 13px;
-  line-height: 1.6;
-  margin-bottom: 0;
+  line-height: 1.7;
 }
 .thinking .md-body h1,
 .thinking .md-body h2,
 .thinking .md-body h3,
 .thinking .md-body h4 {
   font-size: 13px;
-  margin: 10px 0 4px;
+  margin: 12px 0 4px;
 }
 .thinking .md-body pre {
-  padding: var(--sp-2) var(--sp-3);
+  padding: 10px 12px;
 }
 .thinking .md-body pre code {
   font-size: 12px;
@@ -655,6 +657,7 @@ body {
   color: var(--c-fg-secondary);
 }
 .spinner {
+  flex: none;
   width: 13px;
   height: 13px;
   border: 2px solid var(--c-border);
@@ -668,13 +671,11 @@ body {
   }
 }
 
-/* 错误提示：左色条 */
+/* 错误提示：只有文字，不再加色条，色条只属于轮次分隔 */
 .error-line {
-  border-left: 2px solid var(--c-error);
-  padding: var(--sp-1) 0 var(--sp-1) var(--sp-3);
   font-size: 13px;
+  line-height: 1.6;
   color: var(--c-error);
-  margin-top: var(--sp-2);
 }
 
 /* === 输入框 === */
@@ -872,35 +873,37 @@ body {
 /* 空状态 */
 .empty-state {
   text-align: center;
-  padding: 64px 0;
+  padding: 96px 0;
 }
 .empty-state .pi-logo-mark {
   display: block;
-  margin: 0 auto 14px;
+  margin: 0 auto 16px;
 }
 .empty-state .es-title {
-  font-size: 17px;
-  font-weight: 700;
-  margin-bottom: var(--sp-2);
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 6px;
 }
 .empty-state .es-hint {
   font-size: 13px;
   color: var(--c-fg-tertiary);
 }
 
-/* 回到底部 */
+/* 回到底部：无边框的浮动小按钮，靠阴影与底色和流内容分层 */
 .back-bottom {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: var(--sp-3);
+  bottom: 16px;
   background: var(--c-bg);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-pill);
-  padding: var(--sp-1) var(--sp-3);
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-family: inherit;
   font-size: 12px;
   color: var(--c-fg-secondary);
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
 }
 .back-bottom:hover {
   color: var(--c-fg);
@@ -951,67 +954,68 @@ body {
   border-color: var(--c-error);
 }
 
-/* === 工具卡片（F-12~14） === */
-/* 折叠条里的工具图标：灰阶、不参与收缩（bash / edit / read 卡片共用）。 */
-.edit-bar > .ui-icon,
-.frame-bar > .ui-icon,
-.bash-bar > .ui-icon {
-  flex: none;
+/* === 工具卡 ===
+   折叠态就是一行摘要（与思考、折叠组同一视觉）：工具名 + 参数摘要 + 耗时，
+   展开后的输出、diff、图片才是有底色的块。运行与失败靠图标颜色区分，不用边框。 */
+.tool-card {
+  font-size: 13px;
+}
+.tool-card.error .tool-head .ui-icon,
+.tool-card.error .tool-name {
+  color: var(--c-error);
+}
+/* 调用没有结果、正文画不出来的单行卡：可看不可点 */
+.tool-card.static .tool-head {
+  cursor: default;
+}
+.tool-card.static .tool-head:hover {
+  background: none;
   color: var(--c-fg-secondary);
 }
-.tool-card {
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-md);
-  margin: var(--sp-2) 0;
-  overflow: hidden;
-  background: var(--c-bg);
-}
-.tool-card.running {
-  border-left: 3px solid var(--c-running);
-}
-.tool-card.error {
-  border-left: 3px solid var(--c-error);
-}
-.tool-card.done {
-  border-left: 3px solid var(--c-border);
-}
-.tool-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  font-size: 13px;
-  min-width: 0;
-}
 .tool-name {
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--c-fg-secondary);
   flex: none;
+}
+.tool-head:hover .tool-name {
+  color: inherit;
 }
 .tool-summary {
   font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--c-fg-secondary);
+  font-size: 12.5px;
+  color: var(--c-fg-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   flex: 1;
   min-width: 0;
 }
+.tool-head:hover .tool-summary {
+  color: var(--c-fg-secondary);
+}
 .tool-duration {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
   flex: none;
   font-family: var(--font-mono);
+}
+/* 展开体：diff / 输出 / 图片依次堆叠 */
+.tool-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .tool-output {
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
   background: var(--c-bg-inset);
-  padding: var(--sp-2) var(--sp-3);
+  border-radius: 10px;
+  padding: 10px 12px;
   margin: 0;
-  max-height: 200px;
+  max-height: 320px;
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
@@ -1022,11 +1026,12 @@ body {
 .tool-more {
   background: none;
   border: none;
-  color: var(--c-fg-secondary);
+  color: var(--c-fg-tertiary);
+  font-family: inherit;
   font-size: 12px;
-  padding: 4px 12px;
+  padding: 2px 0;
   cursor: pointer;
-  font-family: var(--font-sans);
+  text-align: left;
 }
 .tool-more:hover {
   color: var(--c-fg);
@@ -1035,11 +1040,12 @@ body {
 .tool-diff {
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
   background: var(--c-bg-inset);
-  padding: var(--sp-2) var(--sp-3);
+  border-radius: 10px;
+  padding: 10px 12px;
   margin: 0;
-  max-height: 260px;
+  max-height: 300px;
   overflow: auto;
   white-space: pre;
 }
@@ -1125,24 +1131,23 @@ body {
   align-items: center;
   gap: 4px;
   background: none;
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-sm);
-  padding: 1px 7px;
+  border: none;
+  border-radius: 4px;
+  padding: 0 2px;
+  font-family: inherit;
   font-size: 11.5px;
   color: var(--c-fg-tertiary);
   cursor: pointer;
 }
 .diff-toggle:hover {
   color: var(--c-fg);
-  background: var(--c-bg-subtle);
 }
 
 .tool-image {
   display: block;
   max-width: 100%;
-  max-height: 240px;
-  margin: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-sm);
+  max-height: 320px;
+  border-radius: 10px;
 }
 
 /* === 复制按钮（工具卡共用）：图标 + 文案，点后短暂显示「已复制」 === */
@@ -1166,44 +1171,16 @@ body {
   border-color: var(--c-fg-tertiary);
 }
 
-/* === Bash 卡片（工具调用 / 历史 bashExecution / Bash 面板共用） ===
-   壳体与其他卡一致：38px 折叠条、运行/失败 3px 左边条、正文上限 340px。
-   折叠态是条 + 最后 5 行输出；展开态是一个终端（❯ 命令行 + 输出尾部 500 行）。
-   复制按钮只在悬停条时浮出，不占命令行宽度。
+/* === Bash 卡（工具调用 / 历史 bashExecution / Bash 面板共用） ===
+   折叠态只有一行：状态 + 终端图标 + 命令 + 失败徽标 + 耗时，不再附带输出预览；
+   展开态是一个终端（❯ 命令行 + 输出尾部 500 行）。复制按钮只在悬停时浮出。
    除提示符与失败徽标用功能色外一律灰阶。 */
 .bash-card {
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-md);
-  margin: var(--sp-2) 0;
-  overflow: hidden;
-  background: var(--c-bg);
-}
-.bash-card.running {
-  border-left: 3px solid var(--c-running);
-}
-.bash-card.error {
-  border-left: 3px solid var(--c-error);
+  font-size: 13px;
 }
 /* 失败的信号是图标染色，条上不再有 ✓/✕。 */
 .bash-card.error .bash-bar > .ui-icon {
   color: var(--c-error);
-}
-.bash-bar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-  font-size: 13px;
-  cursor: pointer;
-  user-select: none;
-}
-.bash-bar:hover {
-  background: var(--c-bg-subtle);
-}
-.bash-card.open .bash-bar {
-  border-bottom: 1px solid var(--c-border);
 }
 .bash-line {
   flex: 1;
@@ -1212,10 +1189,11 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 12px;
-  /* 12px mono is shorter than the 13px label of the other cards' bars; this
-     keeps this bar at their 38px without a min-height. */
-  line-height: 22px;
+  font-size: 12.5px;
+  color: var(--c-fg-secondary);
+}
+.bash-bar:hover .bash-line {
+  color: var(--c-fg);
 }
 /* 只显示失败：成功的 exit 0 是噪音。悬停时让位给复制按钮。 */
 .bash-end {
@@ -1236,13 +1214,13 @@ body {
 .bash-actions {
   position: absolute;
   top: 50%;
-  right: 8px;
+  right: 4px;
   transform: translateY(-50%);
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 0 4px;
-  border-radius: var(--r-sm);
+  border-radius: 4px;
   background: var(--c-bg-subtle);
   opacity: 0;
   pointer-events: none;
@@ -1256,19 +1234,20 @@ body {
   max-height: 340px;
   overflow: auto;
   background: var(--c-bg-inset);
+  border-radius: 10px;
 }
 .bash-cmd {
   display: flex;
   align-items: flex-start;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: 1px dashed var(--c-border);
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--c-fg) 8%, transparent);
 }
 .bash-prompt {
   flex: none;
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--c-success);
   user-select: none;
 }
@@ -1278,19 +1257,19 @@ body {
   margin: 0;
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
 }
-/* 「⋯ 前 N 行」：终端内被折叠的早期输出与折叠态预览共用一种读法。 */
+/* 「⋯ 前 N 行」：终端内被折叠的早期输出 */
 .bash-more {
   display: block;
   width: 100%;
   padding: 2px 0;
   background: none;
   border: none;
-  border-top: 1px dashed var(--c-border);
-  border-bottom: 1px dashed var(--c-border);
+  border-top: 1px solid color-mix(in srgb, var(--c-fg) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--c-fg) 8%, transparent);
   font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--c-fg-tertiary);
@@ -1301,76 +1280,35 @@ body {
 }
 .bash-output {
   margin: 0;
-  padding: var(--sp-1) var(--sp-3) var(--sp-2);
+  padding: 8px 12px 10px;
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
 }
 .bash-empty {
-  padding: var(--sp-2) var(--sp-3);
+  padding: 10px 12px;
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--c-fg-tertiary);
 }
 .bash-note {
-  padding: 4px var(--sp-3);
-  border-top: 1px dashed var(--c-border);
+  padding: 4px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--c-fg) 8%, transparent);
   font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--c-warning);
   word-break: break-word;
 }
-.bash-preview {
-  border-top: 1px solid var(--c-border);
-  background: var(--c-bg-inset);
-  cursor: pointer;
-}
-.bash-preview .bash-output {
-  padding: var(--sp-2) var(--sp-3) 0;
-  color: var(--c-fg-secondary);
-}
-.bash-more-line {
-  padding: 0 var(--sp-3) var(--sp-2);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--c-fg-tertiary);
-}
 
-/* === edit 卡片（F-14 重设计）：折叠条 + 展开 diff === */
+/* === edit / write 卡：一行“文件路径 + 增删行数”，展开后是 diff / 文件内容 === */
 .edit-card {
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-md);
-  margin: var(--sp-2) 0;
-  overflow: hidden;
-  background: var(--c-bg);
-}
-.edit-card.running {
-  border-left: 3px solid var(--c-running);
-}
-.edit-card.error {
-  border-left: 3px solid var(--c-error);
+  font-size: 13px;
 }
 .edit-card.error .edit-bar > .ui-icon {
   color: var(--c-error);
-}
-.edit-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  font-size: 13px;
-  cursor: pointer;
-  user-select: none;
-  min-width: 0;
-}
-.edit-bar:hover {
-  background: var(--c-bg-subtle);
-}
-.edit-card.open .edit-bar {
-  border-bottom: 1px solid var(--c-border);
 }
 .file-path {
   font-family: var(--font-mono);
@@ -1388,7 +1326,7 @@ body {
 }
 .file-name {
   color: var(--c-fg);
-  font-weight: 600;
+  font-weight: 500;
   flex: none;
 }
 .edit-stats,
@@ -1412,39 +1350,40 @@ body {
   color: var(--c-fg-tertiary);
   flex: none;
 }
+/* 条上的小动作（预览 / 双栏切换）：不带边框的文字按钮 */
 .edit-layout {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   background: none;
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-sm);
-  padding: 1px 7px;
+  border: none;
+  border-radius: 4px;
+  padding: 0 2px;
+  font-family: inherit;
   font-size: 11.5px;
   color: var(--c-fg-tertiary);
   cursor: pointer;
 }
 .edit-layout:hover {
   color: var(--c-fg);
-  background: var(--c-bg-subtle);
 }
 .edit-error {
-  padding: var(--sp-2) var(--sp-3);
+  margin: 6px 0 0 20px;
   font-size: 12.5px;
   color: var(--c-error);
   white-space: pre-wrap;
   word-break: break-word;
-  border-top: 1px solid color-mix(in srgb, var(--c-error) 25%, transparent);
 }
 .edit-diff {
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
   background: var(--c-bg-inset);
+  border-radius: 10px;
   max-height: 340px;
   overflow: auto;
-  padding: var(--sp-1) 0;
+  padding: 8px 0;
 }
 .edit-diff .diff-line {
   display: flex;
@@ -1508,92 +1447,129 @@ body {
   );
 }
 
-/* === Markdown 正文（F-10） === */
+/* === Markdown 正文 ===
+   一套排版同时服务消息流与右侧预览：15px/1.8 的正文，标题只放大不改色，
+   代码块是唯一的浅底容器。 */
 .md-body {
   font-size: 15px;
-  line-height: 1.7;
-  margin-bottom: 10px;
+  line-height: 1.8;
   word-break: break-word;
-}
-.md-body:last-child {
-  margin-bottom: 0;
 }
 .md-body h1,
 .md-body h2,
 .md-body h3,
 .md-body h4 {
-  margin: 14px 0 8px;
-  line-height: 1.4;
+  margin: 28px 0 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
 }
-.md-body h1:first-child,
-.md-body h2:first-child,
-.md-body h3:first-child {
+.md-body h1 {
+  font-size: 22px;
+}
+.md-body h2 {
+  font-size: 18px;
+}
+.md-body h3 {
+  font-size: 16px;
+}
+.md-body h4 {
+  font-size: 15px;
+}
+.md-body > *:first-child {
   margin-top: 0;
 }
-.md-body p {
-  margin-bottom: 10px;
-}
-.md-body p:last-child {
+.md-body > *:last-child {
   margin-bottom: 0;
+}
+.md-body p {
+  margin: 0 0 14px;
 }
 .md-body ul,
 .md-body ol {
-  margin: 0 0 10px;
-  padding-left: 22px;
+  margin: 0 0 14px;
+  padding-left: 24px;
+}
+.md-body li {
+  margin-bottom: 4px;
+}
+.md-body li::marker {
+  color: var(--c-fg-tertiary);
+}
+.md-body li > p {
+  margin-bottom: 6px;
+}
+.md-body strong {
+  font-weight: 600;
 }
 .md-body code {
   font-family: var(--font-mono);
   font-size: 13px;
   background: var(--c-bg-inset);
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: 1.5px 6px;
+  border-radius: 5px;
 }
 .md-body pre {
   background: var(--c-bg-inset);
-  border-radius: var(--r-sm);
-  padding: var(--sp-3) var(--sp-4);
+  border-radius: 10px;
+  padding: 14px 16px;
   overflow-x: auto;
-  margin: 0 0 var(--sp-2);
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.65;
 }
 .md-body pre code {
   background: none;
   padding: 0;
+  font-size: inherit;
 }
 .md-body blockquote {
-  border-left: 3px solid var(--c-border);
-  padding-left: 12px;
+  border-left: 2px solid var(--c-border);
+  padding-left: 14px;
   color: var(--c-fg-secondary);
-  margin: 0 0 10px;
+  margin: 0 0 14px;
 }
 .md-body table {
   border-collapse: collapse;
-  margin: 0 0 10px;
-  font-size: 13px;
+  margin: 0 0 16px;
+  font-size: 14px;
 }
 .md-body th,
 .md-body td {
-  border: 1px solid var(--c-border);
-  padding: 4px 10px;
+  border-bottom: 1px solid var(--c-border);
+  padding: 6px 12px;
+  text-align: left;
 }
 .md-body th {
-  background: var(--c-bg-subtle);
+  font-weight: 600;
 }
 .md-body a {
   color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--c-fg-tertiary);
+  text-underline-offset: 3px;
+}
+.md-body a:hover {
+  text-decoration-color: var(--c-fg);
 }
 .md-body hr {
   border: none;
   border-top: 1px solid var(--c-border);
-  margin: 14px 0;
+  margin: 28px 0;
+}
+.md-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
 }
 
-/* === 用户图片（F-15） === */
+/* === 用户图片 === */
 .user-image {
   display: block;
-  max-width: 320px;
-  max-height: 240px;
-  border-radius: var(--r-sm);
-  margin-top: var(--sp-2);
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 10px;
+  margin-top: 8px;
 }
 
 /* === 附件预览 === */
@@ -2435,18 +2411,20 @@ body {
   color: var(--c-error);
 }
 
-/* === fork 按钮（msg-user-row 的排布定义在消息流一节） === */
+/* === fork 按钮（msg-user-row 的排布定义在消息流一节） ===
+   悬停或键盘聚焦时才现身，不占气泡的常驻视觉。 */
 .fork-btn {
   background: none;
   border: none;
+  font-family: inherit;
   font-size: 11.5px;
   color: var(--c-fg-tertiary);
   cursor: pointer;
-  padding: 0 var(--sp-1);
+  padding: 0 2px;
   opacity: 0;
-  font-family: var(--font-sans);
 }
-.msg-user-row:hover .fork-btn {
+.msg-user-row:hover .fork-btn,
+.msg-user-row:focus-within .fork-btn {
   opacity: 1;
 }
 .fork-btn:hover {
@@ -2498,35 +2476,16 @@ body {
   min-width: 0;
 }
 
-/* === 只读工具卡片（read / grep / find / ls）：折叠条 + 展开内容 ===
+/* === 只读工具卡（read / grep / find / ls、todo）：一行或展开内容 ===
    与 edit/bash 同一形态：折叠一行，展开 read 为行号代码（语法高亮），
    grep/find/ls 为原始结果列表（不编号、不高亮）。除状态与语义色外灰阶。 */
 .tool-frame {
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-md);
-  margin: var(--sp-2) 0;
-  overflow: hidden;
-  background: var(--c-bg);
-}
-.tool-frame.error {
-  border-color: color-mix(in srgb, var(--c-error) 45%, var(--c-border));
+  font-size: 13px;
 }
 .tool-frame.error .frame-bar > .ui-icon,
-.tool-frame.error .frame-name {
+.tool-frame.error .frame-name,
+.tool-frame.error .frame-raw {
   color: var(--c-error);
-}
-.frame-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-  padding: 6px var(--sp-3);
-  font-size: 13px;
-  cursor: pointer;
-  user-select: none;
-}
-.frame-bar:hover {
-  background: var(--c-bg-subtle);
 }
 /* 没有正文的单行卡片（如 todo 的 check）：不可点，也就不给悬停提示。 */
 .tool-frame.static .frame-bar {
@@ -2534,6 +2493,7 @@ body {
 }
 .tool-frame.static .frame-bar:hover {
   background: none;
+  color: var(--c-fg-secondary);
 }
 .frame-title {
   flex: 1;
@@ -2546,7 +2506,7 @@ body {
 .frame-name {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--c-fg-secondary);
 }
 .frame-raw {
@@ -2563,69 +2523,53 @@ body {
   font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
-.frame-body {
-  border-top: 1px solid var(--c-border);
-}
 
 .list-output {
   margin: 0;
-  padding: var(--sp-2) var(--sp-3);
+  padding: 10px 12px;
   font-family: var(--font-mono);
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.6;
   background: var(--c-bg-inset);
+  border-radius: 10px;
   max-height: 320px;
   overflow: auto;
   white-space: pre;
   tab-size: 2;
 }
 .list-empty {
-  padding: var(--sp-2) var(--sp-3);
   font-size: 12px;
   color: var(--c-fg-tertiary);
-  background: var(--c-bg-inset);
 }
 .list-error {
-  padding: var(--sp-2) var(--sp-3);
   font-size: 12.5px;
   color: var(--c-error);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-/* === ask_user 卡片：一次提问与回答的记录 ===
-   问题 + 选项 + 谁被选中；不折叠，因为答案本身就是内容。 */
+/* === ask_user 卡：一个问题块，问题行 + 展开的选项与回答 ===
+   等待回答时默认展开；轮次结束收成一行（见 turn-fold.ts）。 */
 .ask-card {
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-md);
-  margin: var(--sp-2) 0;
-  padding: 10px 12px;
-  background: var(--c-bg);
   font-size: 13px;
 }
-.ask-card.error {
-  border-color: color-mix(in srgb, var(--c-error) 45%, var(--c-border));
-}
-.ask-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
+.ask-card.error .ask-head {
+  color: var(--c-error);
 }
 .ask-mark {
   flex: none;
   font-family: var(--font-mono);
-  font-weight: 600;
   color: var(--c-fg-tertiary);
 }
 .ask-question {
   flex: 1;
   min-width: 0;
-  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .ask-state {
   flex: none;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   color: var(--c-fg-tertiary);
 }
 .ask-state.selected,
@@ -2638,17 +2582,23 @@ body {
 }
 .ask-options {
   list-style: none;
-  margin: 8px 0 0;
-  padding: 0 0 0 17px;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
+/* 问题与选项之间 8px，且比问题行再缩进一档，读起来像问答引用 */
+.ask-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .ask-option {
   display: flex;
   gap: 8px;
-  line-height: 1.5;
-  font-size: 12.5px;
+  line-height: 1.6;
+  font-size: 13px;
   color: var(--c-fg-secondary);
   overflow-wrap: anywhere;
 }
@@ -2656,7 +2606,7 @@ body {
   flex: none;
   width: 5px;
   height: 5px;
-  margin-top: 7px;
+  margin-top: 8px;
   border: 1px solid var(--c-fg-tertiary);
   border-radius: 50%;
 }
@@ -2669,13 +2619,11 @@ body {
 }
 .ask-answer {
   margin-top: 8px;
-  padding-left: 17px;
-  line-height: 1.5;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 .ask-note {
   margin-top: 6px;
-  padding-left: 17px;
   font-size: 12px;
   color: var(--c-fg-tertiary);
 }
@@ -2683,9 +2631,8 @@ body {
   color: var(--c-error);
 }
 
-/* === todo 卡片：set 的清单记录与 check 的单行记录 ===
-   清单本身在右侧面板；这里只记这次调用改了什么。完成项靠圆点与灰色区分，
-   卡片内不再出现对勾/叉。 */
+/* === todo 卡：set 的清单记录与 check 的单行记录 ===
+   清单本身在右侧面板；这里只记这次调用改了什么。完成项靠圆点与灰色区分。 */
 .todo-card-state {
   flex: none;
   font-family: var(--font-mono);
@@ -2697,16 +2644,17 @@ body {
 }
 .todo-card-list {
   list-style: none;
-  padding: 8px 12px;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 .todo-card-item {
   display: flex;
   gap: 8px;
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.6;
   color: var(--c-fg);
   overflow-wrap: anywhere;
 }
@@ -2714,7 +2662,7 @@ body {
   flex: none;
   width: 5px;
   height: 5px;
-  margin-top: 7px;
+  margin-top: 8px;
   border: 1px solid var(--c-fg-tertiary);
   border-radius: 50%;
 }
@@ -2758,18 +2706,36 @@ body {
 /* === 加载更早 === */
 .load-earlier {
   align-self: center;
-  background: var(--c-bg-subtle);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-pill);
-  padding: var(--sp-1) var(--sp-4);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-family: inherit;
   font-size: 12px;
-  color: var(--c-fg-secondary);
+  color: var(--c-fg-tertiary);
   cursor: pointer;
-  font-family: var(--font-sans);
-  margin-bottom: var(--sp-2);
+  margin-bottom: 8px;
 }
 .load-earlier:hover {
+  background: var(--c-bg-subtle);
   color: var(--c-fg);
+}
+
+/* === 压缩边界：流里唯一的带文字的横线 === */
+.compaction-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--c-fg-tertiary);
+  text-align: center;
+}
+.compaction-divider::before,
+.compaction-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--c-border);
 }
 
 /* === highlight.js token 配色（经典语法色板，双主题各自调色） === */
@@ -3215,47 +3181,29 @@ body {
   text-decoration-color: var(--c-fg);
 }
 
-/* 一轮的改动卡片：消息流内每轮末尾一张，默认折叠成一行。 */
+/* 一轮的改动卡：消息流内每轮末尾一张，折叠成一行（与工具卡同一摘要行）。 */
 .turn-files-card {
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-md);
-  background: var(--c-bg-subtle);
-  overflow: hidden;
+  width: 100%;
+  font-size: 13px;
 }
 .turn-files-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
   width: 100%;
-  padding: 8px 12px;
-  background: none;
-  border: none;
-  font: inherit;
-  color: var(--c-fg);
-  text-align: left;
-  cursor: pointer;
-}
-.turn-files-head:hover {
-  background: var(--c-bg-inset);
 }
 .turn-files-head .caret {
   color: var(--c-fg-tertiary);
 }
-.turn-files-card.open .turn-files-head .caret {
-  transform: rotate(90deg);
-}
 .turn-files-count {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13px;
 }
 .turn-files-head .file-stats {
   margin-left: auto;
 }
 .turn-files-body {
   list-style: none;
-  margin: 0;
-  padding: 4px 6px 6px;
-  border-top: 1px solid var(--c-border);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 /* 工作目录文件树：每层按需从 bridge 读取，文件名过长省略。 */
 .side-refresh {

@@ -5,7 +5,8 @@
 // file cards read the same; the result text only appears when the write failed.
 // While the model is still emitting the arguments, the content and the line
 // count grow as it arrives: the store re-reads the streamed arguments once per
-// frame, so the rows below are the file being written, not an empty card.
+// frame, so the rows below are the file being written, not an empty card. The
+// card is open while the write runs and folds to its one line after.
 import { memo } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
@@ -13,9 +14,10 @@ import type { ToolExecution } from "./tool-store";
 import { langForPath, markedLineHtml } from "./highlight";
 import { PathLabel, relativeToCwd, splitPath, toolPathArg } from "./path-label";
 import { getPiCwd, onPiCwdChange } from "./pi-cwd";
-import { IconEdit } from "./icons";
+import { IconChevron, IconEdit } from "./icons";
 import { Collapse } from "./collapse";
 import { buttonA11y } from "./a11y";
+import { useFold } from "./turn-fold";
 
 /** Trailing blank lines are not written content; pi trims them in its own view. */
 function writtenLines(content: string): string[] {
@@ -32,7 +34,8 @@ function formatBytes(bytes: number): string {
 
 export function WriteCard({ exec }: { exec: ToolExecution }): JSX.Element {
   const running = exec.state === "running";
-  const [open, setOpen] = useState(true);
+  // Open while the file streams in; the turn's end shuts it.
+  const { open, toggle } = useFold(running);
   const [cwd, setCwdState] = useState<string | null>(getPiCwd);
   useEffect(() => onPiCwdChange(() => setCwdState(getPiCwd())), []);
   const path = useMemo(() => {
@@ -46,7 +49,10 @@ export function WriteCard({ exec }: { exec: ToolExecution }): JSX.Element {
   const size = useMemo(() => new TextEncoder().encode(content).length, [content]);
   return (
     <div class={`edit-card write-card ${running ? "running" : exec.isError ? "error" : "done"}${open ? " open" : ""}`}>
-      <div class="edit-bar" onClick={() => setOpen(!open)} {...buttonA11y(() => setOpen(!open))} aria-expanded={open}>
+      <div class="edit-bar sum" onClick={toggle} {...buttonA11y(toggle)} aria-expanded={open}>
+        <span class="caret">
+          <IconChevron />
+        </span>
         {running ? <span class="spinner" /> : null}
         <IconEdit size={13} />
         {path.raw ? (
