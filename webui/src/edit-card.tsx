@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import type { ToolExecution } from "./tool-store";
 import { getDiffLayout, onDiffLayoutChange, setDiffLayout, type DiffLayout } from "./diff-layout";
+import { tokenHeaders } from "./access-token";
 import { getPiCwd, onPiCwdChange } from "./pi-cwd";
 import { formatLineDiff } from "./diff-engine";
 import { langForPath } from "./highlight";
@@ -51,7 +52,7 @@ function previewRequest(args: Record<string, unknown>): PreviewRequest | null {
 function fetchPreview(request: PreviewRequest): Promise<string | undefined> {
   return fetch("/api/edit-preview", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...tokenHeaders() },
     body: JSON.stringify(request),
   })
     .then((res) => (res.ok ? (res.json() as Promise<{ diff?: string }>) : Promise.resolve(null)))

@@ -14,6 +14,7 @@ import { applyMessages } from "./session-snapshot";
 import { ExtensionDialog, StatusChips, WidgetArea } from "./extension-ui";
 import { Sidebar } from "./sidebar";
 import { RightPanel } from "./right-panel";
+import { tokenQuery } from "./access-token";
 import { getPreviewWidth, onPreviewWidthChange } from "./panel-width";
 import { getSidebarWidth, onSidebarWidthChange } from "./sidebar-width";
 import { closePreview, getPreviewRequest, onPreviewChange } from "./preview-target";
@@ -48,9 +49,9 @@ type QueuedDialog = ExtensionUiDialog & { sessionFile: string | null };
 
 function wsUrl(): string {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const token = new URLSearchParams(location.search).get("token");
-  const query = token ? `?token=${encodeURIComponent(token)}` : "";
-  return `${proto}//${location.host}/ws${query}`;
+  // A browser cannot set a header on the upgrade request, so the WebSocket is
+  // the one endpoint that carries the token in its query.
+  return `${proto}//${location.host}/ws${tokenQuery()}`;
 }
 
 export function App(): JSX.Element {

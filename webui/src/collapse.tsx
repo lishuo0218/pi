@@ -26,6 +26,11 @@ const same = (a: Phase, b: Phase): boolean => a.mounted === b.mounted && a.expan
 export function Collapse({ open, children }: { open: boolean; children: ComponentChildren }): JSX.Element | null {
   const [phase, setPhase] = useState<Phase>({ mounted: open, expanded: open });
   const first = useRef(true);
+  // The body to keep while shutting: the element the open state has mounted
+  // right now. Reusing it (rather than the caller's new element) lets the tree
+  // skip re-rendering a closing folder row by row just to shrink its box.
+  const mountedBody = useRef<ComponentChildren>(null);
+  if (open) mountedBody.current = children;
   useEffect(() => {
     if (first.current) {
       // Mounting already open is not an expand: a session load must not grow
@@ -55,9 +60,10 @@ export function Collapse({ open, children }: { open: boolean; children: Componen
     return () => clearTimeout(timer);
   }, [open]);
   if (!phase.mounted) return null;
+  const body = open ? children : mountedBody.current;
   return (
     <div class={`collapse${phase.expanded ? " open" : ""}`}>
-      <div class="collapse-inner">{children}</div>
+      <div class="collapse-inner">{body}</div>
     </div>
   );
 }

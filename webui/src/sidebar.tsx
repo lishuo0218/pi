@@ -414,14 +414,18 @@ export function Sidebar({
       setShowSettings(false);
       setShowNew(false);
     };
+    // Capture, and consume the key: the app's own Escape handler runs in the
+    // bubble phase and would abort the running turn for closing a popover.
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") close();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      close();
     };
     window.addEventListener("click", close);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("click", close);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [showSettings, showNew]);
 
@@ -509,7 +513,11 @@ export function Sidebar({
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
             if (e.key === "Enter") void commitRename();
-            if (e.key === "Escape") setRenaming(null);
+            if (e.key === "Escape") {
+              // Consumed here, or the app's Escape handler aborts the turn.
+              e.preventDefault();
+              setRenaming(null);
+            }
           }}
           onInput={(e) => setRenameValue((e.target as HTMLInputElement).value)}
         />

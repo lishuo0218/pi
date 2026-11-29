@@ -2,7 +2,7 @@
 // output is capped so a pathological diff cannot exhaust the bridge, and every
 // failure mode (missing binary, timeout, non-zero exit) comes back as a value
 // instead of a rejection so callers can turn it into a user-visible error.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import type { GitErrorCode } from "./types.ts";
 
 /** Read output cap, matching the file preview endpoint's 1 MB budget. */
@@ -27,6 +27,27 @@ export type GitRunOptions = {
 };
 
 /**
+ * Kill git and everything it spawned. A timeout that only kills the direct child
+ * leaves `git-remote-https` or `ssh` in the background, still holding a network
+ * connection and a credential helper. POSIX children get their own process group
+ * (see `detached` below) so the group can be signalled; Windows has no such
+ * group here, so its `taskkill /T` walks the tree.
+ */
+function killTree(child: ChildProcess): void {
+  const pid = child.pid;
+  if (pid === undefined) return;
+  if (process.platform === "win32") {
+    spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    return;
+  }
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    child.kill("SIGKILL");
+  }
+}
+
+/**
  * Run git in `cwd`. Environment is fixed so the bridge can never block on a
  * credential or editor prompt: network commands fail fast instead of hanging.
  */
@@ -47,6 +68,8 @@ export function runGit(cwd: string, args: string[], options: GitRunOptions = {})
           GIT_MERGE_AUTOEDIT: "no",
         },
         windowsHide: true,
+        // Own process group on POSIX, so a timeout can kill the helpers git ran.
+        detached: process.platform !== "win32",
       },
     );
     const stdout: Buffer[] = [];
@@ -78,7 +101,7 @@ export function runGit(cwd: string, args: string[], options: GitRunOptions = {})
       resolve(result);
     };
     const timer = setTimeout(() => {
-      child.kill();
+      killTree(child);
       finish({
         code: null,
         stdout: text(stdout),

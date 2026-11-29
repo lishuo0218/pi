@@ -52,6 +52,15 @@ describe("scopePath", () => {
     expect(await scopePath(cwd, "link/x.txt")).toEqual({ kind: "error", error: "outside working directory" });
   });
 
+  it("accepts a name that merely starts with two dots", async () => {
+    // `..notes` is an ordinary directory name; only `..` itself and `../` are
+    // escapes, and treating the prefix as one hid real files.
+    const cwd = join(root, "work");
+    await mkdir(join(cwd, "..notes"));
+    await writeFile(join(cwd, "..notes", "x.md"), "x");
+    expect(await scopePath(cwd, "..notes/x.md")).toEqual({ kind: "ok", path: join(cwd, "..notes", "x.md") });
+  });
+
   it("reports a missing path as an error, not a resolved path", async () => {
     const scoped = await scopePath(join(root, "work"), "missing.txt");
     expect(scoped.kind).toBe("error");

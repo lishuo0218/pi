@@ -2,7 +2,7 @@
 // branches), the three discard scopes, commit, amend, and the queue that keeps
 // two overlapping writes from failing on the index lock.
 import { afterEach, describe, expect, it } from "vitest";
-import { access } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { call, cleanupAll, commitAll, errorOf, git, makeRepo, statusOf, write, type Fixture } from "./helpers.ts";
 
@@ -35,6 +35,22 @@ describe("stage and unstage", () => {
     const restored = statusOf(await call(dir, { action: "status" }));
     const again = restored.files.find((entry) => entry.path === "a.txt");
     expect([again?.index, again?.worktree]).toEqual([".", "M"]);
+  });
+
+  it("keeps the unstaged edit when a partly staged file is unstaged", async () => {
+    // The page offers "unstage" (never discard) on a staged row: a partly staged
+    // file must come back to the worktree side with its newer content intact.
+    const dir = await repo();
+    await write(dir, "a.txt", "one\n");
+    await commitAll(dir, "base");
+    await write(dir, "a.txt", "staged\n");
+    await call(dir, { action: "stage", paths: ["a.txt"] });
+    await write(dir, "a.txt", "worktree\n");
+
+    expect((await call(dir, { action: "unstage", paths: ["a.txt"] })).ok).toBe(true);
+    const file = statusOf(await call(dir, { action: "status" })).files.find((entry) => entry.path === "a.txt");
+    expect([file?.index, file?.worktree]).toEqual([".", "M"]);
+    expect(await readFile(join(dir, "a.txt"), "utf-8")).toBe("worktree\n");
   });
 
   it("unstages on an unborn branch by dropping the index entry", async () => {

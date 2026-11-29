@@ -1,7 +1,8 @@
 // Page side of the Git view's API: every action is one POST /api/git, and the
-// repository change stream is one EventSource. Replies are validated here (this
-// is a wire boundary: the fields are unknown, not typed), so the store and the
-// views only ever switch on checked shapes.
+// repository change stream is one SSE response read as a fetch body (a header
+// can carry the token, and EventSource cannot set one). Replies are validated
+// here (this is a wire boundary: the fields are unknown, not typed), so the
+// store and the views only ever switch on checked shapes.
 import type {
   GitCommit,
   GitCommitDetail,
@@ -22,6 +23,7 @@ import type {
   GitResult,
   GitStatus,
 } from "../../bridge/git/types";
+import { tokenHeaders } from "../access-token";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -323,7 +325,7 @@ export async function callGit(request: GitRequest): Promise<GitResult> {
   try {
     res = await fetch("/api/git", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...tokenHeaders() },
       body: JSON.stringify(request),
     });
   } catch (error) {
@@ -383,7 +385,11 @@ export async function streamGitDraft(handlers: {
 }): Promise<GitResult> {
   let res: Response;
   try {
-    res = await fetch(`/api/git/draft?lang=${UI_LANGUAGE}`, { method: "POST", signal: handlers.signal });
+    res = await fetch(`/api/git/draft?lang=${UI_LANGUAGE}`, {
+      method: "POST",
+      headers: tokenHeaders(),
+      signal: handlers.signal,
+    });
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error), code: "failed" };
   }
@@ -421,21 +427,111 @@ export type ChangeHandlers = {
   onUnavailable: (error: string, code: GitErrorCode) => void;
 };
 
+/** One frame of the repository change stream: its event name and JSON body. */
+function parseChangeFrame(raw: string): { event: string; data: unknown } | null {
+  let event = "message";
+  const data: string[] = [];
+  for (const line of raw.split("\n")) {
+    // Comment lines (`: ping` heartbeats) and `retry:` carry no event.
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) data.push(line.slice(5).trim());
+  }
+  if (data.length === 0) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(data.join("\n"));
+  } catch {
+    return null;
+  }
+  return { event, data: value };
+}
+
+/** What one read of the stream ended with: the bridge gave up, or the socket did. */
+type StreamEnd = "unavailable" | "dropped";
+
+/**
+ * Read one connection to the change stream until it ends. `unavailable` is
+ * final (the directory is not a repository); anything else is retried, which is
+ * what EventSource did for us before the token moved into a header.
+ */
+async function readChanges(handlers: ChangeHandlers, signal: AbortSignal): Promise<StreamEnd> {
+  let res: Response;
+  try {
+    res = await fetch("/api/git/events", { headers: tokenHeaders(), signal });
+  } catch {
+    return "dropped";
+  }
+  if (!res.ok) {
+    // A 4xx cannot heal by reconnecting (a wrong token, a route the bridge does
+    // not serve): report it, or the Git view would spin forever in silence.
+    if (res.status >= 400 && res.status < 500) {
+      handlers.onUnavailable(`无法连接 Git 事件流（${res.status}）`, "failed");
+      return "unavailable";
+    }
+    return "dropped";
+  }
+  if (res.body === null) return "dropped";
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let end = buffer.indexOf("\n\n");
+      while (end >= 0) {
+        const frame = parseChangeFrame(buffer.slice(0, end));
+        buffer = buffer.slice(end + 2);
+        end = buffer.indexOf("\n\n");
+        if (frame === null) continue;
+        if (frame.event === "change") {
+          handlers.onChange();
+          continue;
+        }
+        if (frame.event === "unavailable") {
+          // Bridge-controlled frame, but a malformed body must not break the
+          // listener: an unknown error is still a repository that cannot be read.
+          const record = isRecord(frame.data) ? frame.data : {};
+          handlers.onUnavailable(asString(record.error) ?? "not a git repository", parseErrorCode(record.code));
+          return "unavailable";
+        }
+      }
+    }
+  } catch {
+    return "dropped";
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+  return "dropped";
+}
+
+/** Wait before reopening the stream; the bridge's own `retry:` hint is this value. */
+const STREAM_RETRY_MS = 3_000;
+
+/** Resolve after `ms`, or as soon as `signal` aborts (the caller checks it). */
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
 /** Follow repository changes; returns a function that closes the stream. */
 export function watchGitChanges(handlers: ChangeHandlers): () => void {
-  const source = new EventSource("/api/git/events");
-  source.addEventListener("change", () => handlers.onChange());
-  source.addEventListener("unavailable", (event) => {
-    // Bridge-controlled frame, but a truncated stream would throw here; treat
-    // that as an unknown failure instead of breaking the listener.
-    let data: unknown = null;
-    try {
-      data = JSON.parse((event as MessageEvent<string>).data);
-    } catch {
-      data = null;
+  const controller = new AbortController();
+  const follow = async (): Promise<void> => {
+    while (!controller.signal.aborted) {
+      const end = await readChanges(handlers, controller.signal);
+      if (end === "unavailable" || controller.signal.aborted) return;
+      await sleep(STREAM_RETRY_MS, controller.signal);
     }
-    const record = isRecord(data) ? data : {};
-    handlers.onUnavailable(asString(record.error) ?? "not a git repository", parseErrorCode(record.code));
-  });
-  return () => source.close();
+  };
+  void follow();
+  return () => controller.abort();
 }

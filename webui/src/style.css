@@ -3903,6 +3903,13 @@ body {
 .gv-del-count {
   color: var(--c-error);
 }
+/* 未跟踪文件没有 numstat（git 不为它报 diff），行上说明原因而不是留空 */
+.gv-new-file {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--c-fg-tertiary);
+}
 /* 行内操作平时隐藏，悬停、键盘进入或该行已选中时才出现，避免整列发花 */
 .gv-row-actions {
   flex: none;

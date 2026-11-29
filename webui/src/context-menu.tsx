@@ -42,16 +42,20 @@ export function ContextMenu({
   closeRef.current = onClose;
   useEffect(() => {
     const close = (): void => closeRef.current();
+    // Capture, and consume the key: the app aborts the running turn on Escape in
+    // the bubble phase, which closing a menu must not trigger.
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") closeRef.current();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      closeRef.current();
     };
     window.addEventListener("click", close);
     window.addEventListener("contextmenu", close);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("click", close);
       window.removeEventListener("contextmenu", close);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, []);
 

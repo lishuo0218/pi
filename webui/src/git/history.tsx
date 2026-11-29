@@ -46,6 +46,9 @@ function scopeOf(value: string): GitScope {
   return { kind: "head" };
 }
 
+/** Width of the graph cell, kept while pages land: only a restart re-derives it. */
+type ColumnWindow = { firstSha: string; count: number; columns: number; searching: boolean };
+
 export function GitHistory({ store }: { store: GitStore }): JSX.Element {
   const state = store.history;
   const [query, setQuery] = useState(store.historyQuery);
@@ -58,8 +61,27 @@ export function GitHistory({ store }: { store: GitStore }): JSX.Element {
   const searching = store.historyQuery !== "";
   const layout = useMemo(() => (searching ? null : layoutLanes(store.commits)), [store.commits, searching]);
   // The window's own need, not a constant: a linear history keeps the gap to the
-  // subject small, and a walk only ever widens as pages land.
-  const columns = layout === null ? 1 : reserveColumns(laneSpan(layout));
+  // subject small. A page appended later can bring lanes the first page did not
+  // have, and widening the cell then would shift every rendered row's text by a
+  // few pixels, so the width is only re-derived when the list restarts (another
+  // scope, another search, a shorter list). Lanes past it collapse into the last
+  // column until then.
+  const graph = useRef<ColumnWindow | null>(null);
+  const firstSha = store.commits[0]?.sha ?? "";
+  const previous = graph.current;
+  graph.current =
+    previous === null ||
+    previous.searching !== searching ||
+    previous.firstSha !== firstSha ||
+    store.commits.length < previous.count
+      ? {
+          firstSha,
+          count: store.commits.length,
+          searching,
+          columns: layout === null ? 1 : reserveColumns(laneSpan(layout)),
+        }
+      : { firstSha, count: store.commits.length, searching, columns: previous.columns };
+  const columns = graph.current.columns;
   const activeSha =
     store.selection !== null && store.selection.kind === "commit" ? store.selection.commit.sha : null;
 
@@ -84,7 +106,9 @@ export function GitHistory({ store }: { store: GitStore }): JSX.Element {
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) void store.loadHistory(true);
       },
-      { rootMargin: "240px" },
+      // The list scrolls inside `.gv-log`, not the window: without its root the
+      // margin would be measured against the viewport and load late.
+      { root: listRef.current, rootMargin: "240px" },
     );
     observer.observe(tail);
     return () => observer.disconnect();
@@ -120,6 +144,9 @@ export function GitHistory({ store }: { store: GitStore }): JSX.Element {
         return;
       case "End":
         event.preventDefault();
+        // Jump to the last loaded row and pull the next page: the loaded window
+        // is only the end of the list once nothing is left to page in.
+        if (store.hasMore) void store.loadHistory(true);
         move(store.commits.length - 1);
         return;
       case "Enter": {

@@ -14,6 +14,7 @@ import { FileIcon } from "./file-icon";
 import { openPreview } from "./preview-target";
 import { IconFolder, IconFolderOpen, IconRefresh } from "./icons";
 import { repoPath, repoPrefix, treeStatus, type DirChange, type TrackMark } from "./git/tree-status";
+import { tokenHeaders } from "./access-token";
 import { pathDragPath, startPathDrag } from "./path-drag";
 import { FileDeleteDialog, FileMenu, openFileMenu } from "./file-menu";
 import {
@@ -38,7 +39,7 @@ async function listDir(path: string): Promise<Listing> {
   try {
     const res = await fetch("/api/list-dir", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...tokenHeaders() },
       body: JSON.stringify({ path }),
     });
     if (!res.ok) return { entries: [], error: `无法读取目录（${res.status}）` };
@@ -82,6 +83,13 @@ export function FileTree({
   onToast?: (text: string, err?: boolean) => void;
 }): JSX.Element {
   useSyncExternalStore(subscribeTreeStatus, treeStatusVersion);
+  // Every listing in hand belongs to the working directory it was read in, so a
+  // different session's cwd rebuilds the tree (the root row's `key`) instead of
+  // listing the old project under paths the bridge now resolves in the new one.
+  useEffect(() => {
+    if (cwd === null) return;
+    void treeStatus.refresh();
+  }, [cwd]);
   // Path from the repository top level to the browsed directory; null when the
   // working directory is not inside a repository (no marks to show).
   const root = treeStatus.root;
@@ -105,6 +113,7 @@ export function FileTree({
         <div class="tree-scroll">
           <ul class="tree-list">
             <DirNode
+              key={cwd}
               name={cwdName(cwd)}
               path=""
               depth={0}

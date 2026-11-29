@@ -71,10 +71,14 @@ const LOCAL_STREAMS: Record<string, (request: IncomingMessage, response: ServerR
   "/api/git/events": handleGitEvents,
 };
 
-function checkToken(request: IncomingMessage, token: string | undefined): boolean {
+/** Whether the request carries the configured token (header, or `?token=`). */
+export function checkToken(request: IncomingMessage, token: string | undefined): boolean {
   if (!token) return true;
+  // The header is what the page sends; the query form stays for a hand-opened
+  // URL (the WebSocket has no other channel). A header keeps the token out of
+  // request logs and Referer headers.
   const url = new URL(request.url ?? "/", "http://x");
-  const given = Buffer.from(url.searchParams.get("token") ?? "");
+  const given = Buffer.from(headerOf(request, "x-pi-token") ?? url.searchParams.get("token") ?? "");
   const expected = Buffer.from(token);
   // Constant-time compare: the token gates full agent access on this machine.
   return given.length === expected.length && given.equals(expected);
@@ -92,8 +96,12 @@ function headerOf(request: IncomingMessage, name: string): string | undefined {
  * it any site could open ws://127.0.0.1:<port>/ws, take over the active tab and
  * run tools in the local working directory.
  */
-function browserRequestAllowed(request: IncomingMessage, token: string | undefined): boolean {
-  return checkToken(request, token) && checkOrigin(headerOf(request, "origin")).allowed;
+/** Token and Origin gate shared by every browser-facing endpoint and /ws. */
+export function browserRequestAllowed(request: IncomingMessage, token: string | undefined): boolean {
+  return (
+    checkToken(request, token) &&
+    checkOrigin(headerOf(request, "origin"), headerOf(request, "host")).allowed
+  );
 }
 
 export function startBridge(opts: BridgeOptions): Promise<BridgeHandle> {
@@ -148,6 +156,14 @@ export function startBridge(opts: BridgeOptions): Promise<BridgeHandle> {
           );
         return;
       }
+      // A miss under /api must not fall through to the SPA shell: the page reads
+      // every reply as JSON, and `index.html` would fail as a parse error far
+      // from the actual cause (a typo or a route the bridge never had).
+      if (url === "/api" || url.startsWith("/api/")) {
+        res.writeHead(404, { "content-type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "no such api endpoint" }));
+        return;
+      }
       const exportMatch = /^\/export\/([0-9a-f-]{8,64})$/i.exec(url);
       if (exportMatch) {
         const filePath = exportMatch[1] ? servedExports.get(exportMatch[1]) : undefined;
@@ -199,6 +215,7 @@ export function startBridge(opts: BridgeOptions): Promise<BridgeHandle> {
       verifyClient: (info, cb) => {
         const origin = checkOrigin(
           typeof info.req.headers.origin === "string" ? info.req.headers.origin : undefined,
+          typeof info.req.headers.host === "string" ? info.req.headers.host : undefined,
         );
         if (!origin.allowed) {
           cb(false, 403, origin.reason);

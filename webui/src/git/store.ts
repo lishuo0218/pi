@@ -104,8 +104,10 @@ export class GitStore {
   version = 0;
   private subscribers = new Set<() => void>();
   private writing = false;
+  private statusSeq = 0;
   private diffSeq = 0;
   private detailSeq = 0;
+  private refsSeq = 0;
   private historySeq = 0;
   private closeStream: (() => void) | null = null;
   /** Set while a draft streams, so the Stop button can abort the request. */
@@ -134,7 +136,9 @@ export class GitStore {
         this.emit();
       },
     });
-    const onFocus = (): void => void this.refreshStatus();
+    // Focus is when a `git add`/`commit` typed in a terminal becomes visible:
+    // the status may move the open file to its other side, so the patch follows.
+    const onFocus = (): void => void this.onRepositoryChange();
     window.addEventListener("focus", onFocus);
     this.disposers.push(() => window.removeEventListener("focus", onFocus));
     const poll = window.setInterval(() => {
@@ -164,7 +168,11 @@ export class GitStore {
   }
 
   async refreshStatus(): Promise<void> {
+    const seq = ++this.statusSeq;
     const res = await callGit({ action: "status" });
+    // Status reads overlap (stream, poll, focus, after a write) and a large
+    // repository answers them out of order; only the newest one may win.
+    if (seq !== this.statusSeq) return;
     if (!res.ok) {
       this.status = { kind: "error", error: res.error, code: res.code };
       this.emit();
@@ -218,12 +226,16 @@ export class GitStore {
     if (!this.writing) await this.fetchDiff(false);
   }
 
-  /** Open one file in the pane-wide mode, falling back to a side that has it. */
-  selectFile(file: GitFile): void {
+  /**
+   * Open one file. `side` is the row's own side when the click came from the
+   * changed-files column, so a partially staged file opens the side the row
+   * counts; without it the view-wide mode picks the side.
+   */
+  selectFile(file: GitFile, side?: GitSide): void {
     this.selection = {
       kind: "file",
       path: file.path,
-      mode: GitStore.modeFor(file, this.diffMode),
+      mode: side ?? GitStore.modeFor(file, this.diffMode),
       untracked: file.untracked,
     };
     this.detail = { kind: "idle" };
@@ -407,7 +419,13 @@ export class GitStore {
 
   /** Run one write, report it, then refresh everything it could have changed. */
   private async runWrite(label: string, request: GitRequest): Promise<boolean> {
-    if (this.writing) return false;
+    // A second click while one write is in flight would be dropped silently:
+    // say that the click did nothing instead of leaving the button unchanged.
+    if (this.writing) {
+      this.notify("上一个 Git 操作还在进行中", "error");
+      this.emit();
+      return false;
+    }
     this.writing = true;
     this.busy = true;
     this.emit();
@@ -578,7 +596,10 @@ export class GitStore {
 
   /** Read the branch/remote/tag names the history filter lists. */
   async loadRefs(): Promise<void> {
+    const seq = ++this.refsSeq;
     const res = await callGit({ action: "refs" });
+    // Network actions reload the list; an older reply must not replace a newer.
+    if (seq !== this.refsSeq) return;
     if (!res.ok || res.action !== "refs") return;
     this.refs = res.refs;
     this.emit();

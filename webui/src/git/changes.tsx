@@ -114,7 +114,7 @@ export function GitChanges({ store, status }: { store: GitStore; status: GitStat
                 store={store}
                 section={section}
                 file={file}
-                active={isOpen(store, file)}
+                active={isOpen(store, file, section)}
               />
             ))}
           </Collapse>
@@ -124,9 +124,20 @@ export function GitChanges({ store, status }: { store: GitStore; status: GitStat
   );
 }
 
-function isOpen(store: GitStore, file: GitFile): boolean {
+/**
+ * The row whose side the pane shows. A partially staged file has one row per
+ * side, so the path alone would light both; the combined (`head`) view belongs
+ * to no row.
+ */
+function isOpen(store: GitStore, file: GitFile, section: Section): boolean {
   const selection = store.selection;
-  return selection !== null && selection.kind === "file" && selection.path === file.path;
+  return (
+    selection !== null &&
+    selection.kind === "file" &&
+    selection.path === file.path &&
+    section.side !== null &&
+    selection.mode === section.side
+  );
 }
 
 /** Section header: caret + title + count, then the bulk actions of that side. */
@@ -230,7 +241,7 @@ function FileRow({
   const letter =
     section.key === "conflicts" ? "!" : section.key === "staged" ? file.index : untracked ? "?" : file.worktree;
   const open = (): void => {
-    if (side !== null) store.selectFile(file);
+    if (side !== null) store.selectFile(file, side);
   };
   const path = file.origPath === null ? file.path : `${file.origPath} → ${file.path}`;
 
@@ -253,7 +264,7 @@ function FileRow({
         <span class="gv-dir">{dir}</span>
         {name}
       </span>
-      <LineStats stats={stats} />
+      {untracked ? <span class="gv-new-file">新文件</span> : <LineStats stats={stats} />}
       <span class="gv-row-actions">
         {side === null ? (
           <RowButton
@@ -278,7 +289,7 @@ function FileRow({
             <IconUnstage />
           </RowButton>
         ) : null}
-        {side === null ? null : untracked ? (
+        {side !== "worktree" ? null : untracked ? (
           <RowButton
             title="删除文件"
             danger
@@ -289,16 +300,10 @@ function FileRow({
           </RowButton>
         ) : (
           <RowButton
-            title={side === "index" ? "丢弃已暂存改动" : "丢弃改动"}
+            title="丢弃改动"
             danger
             disabled={store.busy}
-            onClick={() =>
-              store.requestDiscard(
-                [file.path],
-                side === "index" ? "all" : "worktree",
-                `丢弃 ${file.path} 的改动？`,
-              )
-            }
+            onClick={() => store.requestDiscard([file.path], "worktree", `丢弃 ${file.path} 的改动？`)}
           >
             <IconDiscard />
           </RowButton>

@@ -5,6 +5,7 @@
 // virtualizes rows, so the line count is not limited.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { JSX } from "preact";
+import { tokenHeaders } from "./access-token";
 import { CodeViewer } from "./code-viewer";
 import { DiffView, diffStats, parseRows } from "./diff-view";
 import { getDiffLayout, onDiffLayoutChange, type DiffLayout } from "./diff-layout";
@@ -52,7 +53,7 @@ async function readPreview(path: string): Promise<Preview> {
   try {
     const res = await fetch("/api/file-preview", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...tokenHeaders() },
       body: JSON.stringify({ path }),
     });
     if (!res.ok) return { kind: "error", error: `无法读取文件（${res.status}）` };

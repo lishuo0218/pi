@@ -57,7 +57,8 @@ export function handleGitEvents(_request: IncomingMessage, response: ServerRespo
     for (const watcher of watchers) watcher.close();
   };
   const heartbeat = setInterval(() => write(": ping\n\n"), HEARTBEAT_MS);
-  // EventSource reconnects on its own; this hint makes that retry fast.
+  // The page reads this stream with fetch and reopens it after three seconds;
+  // the frame keeps the standard shape a browser client would honour.
   write("retry: 3000\n\n");
   response.on("close", cleanup);
   void resolveRepo(cwd).then((resolution) => {

@@ -57,16 +57,28 @@ function escapeHtml(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-const renderCache = new Map<string, string>();
-const fileCache = new Map<string, string>();
-const CACHE_LIMIT = 200;
+/** One rendered-HTML cache: its entries plus the characters they hold. */
+type TextCache = { entries: Map<string, string>; chars: number };
+
+const renderCache: TextCache = { entries: new Map(), chars: 0 };
+const fileCache: TextCache = { entries: new Map(), chars: 0 };
+
+/**
+ * Characters of source plus HTML one cache may hold. Assistant text streams in
+ * with one new entry per snapshot, so an entry count still grows with the
+ * conversation; the budget is what bounds the memory. Oldest entries go first
+ * (a hit re-inserts, so Map order is the LRU order).
+ */
+const CACHE_CHARS = 4_000_000;
+/** One answer larger than this is rendered but not kept. */
+const MAX_ENTRY_CHARS = 1_000_000;
 
 /** Rendered HTML, cached by source text; a hit is moved to the LRU end. */
-function cached(text: string, cache: Map<string, string>, parse: () => string): string {
-  const hit = cache.get(text);
+function cached(cache: TextCache, text: string, parse: () => string): string {
+  const hit = cache.entries.get(text);
   if (hit !== undefined) {
-    cache.delete(text);
-    cache.set(text, hit);
+    cache.entries.delete(text);
+    cache.entries.set(text, hit);
     return hit;
   }
   let html: string;
@@ -76,21 +88,26 @@ function cached(text: string, cache: Map<string, string>, parse: () => string): 
     // Parse failure falls back to escaped plain text.
     html = `<p>${escapeHtml(text).replaceAll("\n", "<br>")}</p>`;
   }
-  if (cache.size >= CACHE_LIMIT) {
-    const first = cache.keys().next().value;
-    if (first !== undefined) cache.delete(first);
+  const cost = text.length + html.length;
+  if (cost <= MAX_ENTRY_CHARS) {
+    cache.entries.set(text, html);
+    cache.chars += cost;
+    for (const [key, value] of cache.entries) {
+      if (cache.chars <= CACHE_CHARS) break;
+      cache.entries.delete(key);
+      cache.chars -= key.length + value.length;
+    }
   }
-  cache.set(text, html);
   return html;
 }
 
 /** Render markdown to sanitized HTML; results cached by source text. */
 export function renderMarkdown(text: string): string {
-  return cached(text, renderCache, () => marked.parse(text, { async: false }));
+  return cached(renderCache, text, () => marked.parse(text, { async: false }));
 }
 
 /** Render a markdown file: GitHub line breaks (a single newline is a space),
  * unlike assistant text where a newline is a line break. */
 export function renderMarkdownFile(text: string): string {
-  return cached(text, fileCache, () => marked.parse(text, { async: false, breaks: false }));
+  return cached(fileCache, text, () => marked.parse(text, { async: false, breaks: false }));
 }

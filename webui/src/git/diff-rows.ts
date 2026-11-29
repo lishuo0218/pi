@@ -142,13 +142,23 @@ export function rowKey(file: number, hunk: number, row: number): string {
   return `${file}:${hunk}:${row}`;
 }
 
-/** Every match of `query` in patch content, in patch order. */
+/**
+ * Cap on collected hits. A one-letter search over a large patch would otherwise
+ * build tens of thousands of marks on every keystroke; the find bar says the
+ * count is cut so the cap is never mistaken for the whole result.
+ */
+export const HIT_LIMIT = 2000;
+
+/** Result of one search: the hits in patch order, and whether the cap cut them. */
+export type DiffHitScan = { hits: DiffHit[]; limited: boolean };
+
+/** Every match of `query` in patch content, in patch order, up to HIT_LIMIT. */
 export function findHits(
   files: readonly GitDiffFile[],
   query: string,
   opts: { caseSensitive: boolean; regex: boolean },
-): DiffHit[] {
-  if (query === "") return [];
+): DiffHitScan {
+  if (query === "") return { hits: [], limited: false };
   let pattern: RegExp;
   try {
     pattern = new RegExp(
@@ -156,23 +166,31 @@ export function findHits(
       opts.caseSensitive ? "g" : "gi",
     );
   } catch {
-    return [];
+    return { hits: [], limited: false };
   }
   const hits: DiffHit[] = [];
-  files.forEach((file, fileIndex) => {
+  for (const [fileIndex, file] of files.entries()) {
     for (const hunk of file.hunks) {
-      hunk.lines.forEach((line, row) => {
-        if (line.kind === "note") return;
+      for (const [row, line] of hunk.lines.entries()) {
+        if (line.kind === "note") continue;
         pattern.lastIndex = 0;
         let match = pattern.exec(line.text);
-        while (match !== null && match[0] !== "") {
-          hits.push({ file: fileIndex, hunk: hunk.index, row, start: match.index, length: match[0].length });
+        while (match !== null) {
+          if (match[0] === "") {
+            // A pattern that can match nothing (`^\s*`) matches at the same index
+            // forever; step one character so later hits on the line stay
+            // reachable and contribute no mark of their own.
+            pattern.lastIndex = match.index + 1;
+          } else {
+            hits.push({ file: fileIndex, hunk: hunk.index, row, start: match.index, length: match[0].length });
+            if (hits.length >= HIT_LIMIT) return { hits, limited: true };
+          }
           match = pattern.exec(line.text);
         }
-      });
+      }
     }
-  });
-  return hits;
+  }
+  return { hits, limited: false };
 }
 
 /**
@@ -181,9 +199,20 @@ export function findHits(
  * stays cheap.
  */
 export function itemOf(items: readonly DiffItem[], hit: DiffHit): number {
-  for (let index = 0; index < items.length; index += 1) {
+  // Rows are grouped by file in patch order, so the file's first row is a binary
+  // search away; scanning from there keeps a jump cheap in a large patch.
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    const item = items[mid];
+    // The read is in range; only the unchecked index type adds `undefined`.
+    if (item !== undefined && item.file < hit.file) low = mid + 1;
+    else high = mid;
+  }
+  for (let index = low; index < items.length; index += 1) {
     const item = items[index];
-    if (item === undefined || item.file !== hit.file) continue;
+    if (item === undefined || item.file !== hit.file) break;
     if (item.kind === "line" && item.hunk === hit.hunk && item.row === hit.row) return index;
     if (item.kind === "duo" && item.hunk === hit.hunk && (item.del === hit.row || item.add === hit.row)) {
       return index;

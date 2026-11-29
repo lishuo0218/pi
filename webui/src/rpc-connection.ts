@@ -69,14 +69,29 @@ export class RpcConnection {
   }
 
   private open(url: string): void {
+    // A reconnect timer and an explicit connect can overlap. The socket being
+    // replaced is closed first, and its callbacks are dropped: a late `onclose`
+    // from it would otherwise null `this.ws` and fail every command in flight on
+    // the connection that replaced it.
+    const previous = this.ws;
+    this.ws = null;
+    if (previous !== null) {
+      previous.onopen = null;
+      previous.onmessage = null;
+      previous.onclose = null;
+      previous.onerror = null;
+      previous.close();
+    }
     this.setState("connecting");
     const ws = new WebSocket(url);
     this.ws = ws;
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       this.retryDelayMs = 500;
       this.setState("open");
     };
     ws.onmessage = (event) => {
+      if (this.ws !== ws) return;
       let record: WireRecord;
       try {
         record = JSON.parse(String(event.data)) as WireRecord;
@@ -108,17 +123,22 @@ export class RpcConnection {
       for (const listener of this.listeners) listener(record);
     };
     ws.onclose = () => {
+      if (this.ws !== ws) return;
       this.ws = null;
-      // Reject in-flight commands so callers never hang on a dead socket.
-      for (const [id, entry] of [...this.pending]) {
-        this.settle(id, entry, { type: "response", command: entry.command, success: false, error: "连接已断开" });
-      }
+      this.failPending();
       this.setState("closed");
       if (!this.closedByUser) this.scheduleReconnect(url);
     };
     ws.onerror = () => {
       // onclose follows; nothing else to do here.
     };
+  }
+
+  /** Reject in-flight commands so callers never hang on a dead socket. */
+  private failPending(): void {
+    for (const [id, entry] of [...this.pending]) {
+      this.settle(id, entry, { type: "response", command: entry.command, success: false, error: "连接已断开" });
+    }
   }
 
   /** Resolve a pending command exactly once and stop its deadline. */
@@ -143,8 +163,18 @@ export class RpcConnection {
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
     }
-    this.ws?.close();
+    const ws = this.ws;
     this.ws = null;
+    if (ws !== null) {
+      // The close below would report through these; the state is set here instead.
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.onerror = null;
+      ws.close();
+    }
+    this.failPending();
+    this.setState("closed");
   }
 
   /**

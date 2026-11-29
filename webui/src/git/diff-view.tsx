@@ -8,7 +8,7 @@ import type { GitDiffFile, GitDiffLine } from "../../bridge/git/types";
 import { diffWords, type WordSeg } from "../diff-engine";
 import { langForPath, lineHtml, markedLineHtml, type LineRun } from "../highlight";
 import { useVirtualLines } from "../virtual-lines";
-import { buildItems, diffStats, findHits, itemOf, rowKey, type DiffHit, type DiffItem } from "./diff-rows";
+import { buildItems, diffStats, findHits, HIT_LIMIT, itemOf, rowKey, type DiffHit, type DiffItem } from "./diff-rows";
 import { getGitDiffLayout, onGitDiffLayoutChange, setGitDiffLayout, type DiffLayout } from "./diff-prefs";
 
 /** Fixed row height of the pane; the virtual scroller depends on it. */
@@ -123,10 +123,11 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
   const langs = useMemo(() => files.map((file) => langForPath(file.path)), [files]);
   const virtual = useVirtualLines(items.length, false, LINE_HEIGHT, items);
 
-  const hits = useMemo(
+  const scan = useMemo(
     () => findHits(files, query, { caseSensitive: matchCase, regex }),
     [files, query, matchCase, regex],
   );
+  const hits = scan.hits;
   const marksByRow = useMemo(() => {
     const map = new Map<string, Mark[]>();
     hits.forEach((hit, index) => {
@@ -498,7 +499,14 @@ export function GitDiffView({ files, hunkActions = null, focus = null, onVisible
           >
             Aa
           </button>
-          <span class="gv-count">{query === "" ? "" : `${hits.length === 0 ? 0 : active + 1} / ${hits.length}`}</span>
+          <span
+            class="gv-count"
+            title={scan.limited ? `命中过多，只列出前 ${HIT_LIMIT} 处，请细化关键词` : undefined}
+          >
+            {query === ""
+              ? ""
+              : `${hits.length === 0 ? 0 : active + 1} / ${hits.length}${scan.limited ? "+" : ""}`}
+          </span>
           <button
             class="gv-tool"
             title="上一个（Shift+Enter）"

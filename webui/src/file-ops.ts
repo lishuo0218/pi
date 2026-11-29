@@ -1,6 +1,8 @@
 // Client side of /api/file-ops: the file tree's create, rename, recycle-bin
 // delete and reveal. Each call resolves to an error message for the toast, or
 // null when the operation went through.
+import { tokenHeaders } from "./access-token";
+
 export type FileOpRequest =
   | { action: "create"; path: string; name: string; dir: boolean }
   | { action: "rename"; path: string; name: string }
@@ -12,7 +14,7 @@ async function callFileOp(request: FileOpRequest): Promise<string | null> {
   try {
     const res = await fetch("/api/file-ops", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...tokenHeaders() },
       body: JSON.stringify(request),
     });
     if (!res.ok) return `操作失败（${res.status}）`;

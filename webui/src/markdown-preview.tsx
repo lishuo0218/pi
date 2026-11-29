@@ -4,6 +4,8 @@
 // preview; every other link opens in a new tab.
 import { useEffect, useRef } from "preact/hooks";
 import type { JSX } from "preact";
+import { tokenHeaders } from "./access-token";
+import { getTreeRevision } from "./file-tree-edits";
 import { joinPath, splitPath } from "./path-label";
 
 /** Absolute path of a local link target, or null when the href is remote. */
@@ -20,18 +22,45 @@ function resolveHref(baseFile: string, href: string): string | null {
   return joinPath(splitPath(baseFile).dir, rel);
 }
 
-/** Local images already inlined, keyed by path: toggling views must not refetch. */
+/** Local images already inlined, keyed by path: toggling views must not
+ * refetch, and a tree change (a write, an explicit refresh) re-reads them. */
 const imageCache = new Map<string, string>();
-const IMAGE_CACHE_LIMIT = 40;
+/** Base64 characters held: one screenshot can be a megabyte on its own. */
+const IMAGE_CACHE_CHARS = 32_000_000;
+/** Cached images belong to one tree revision; a bump drops every one of them. */
+let imageRevision = -1;
+let imageChars = 0;
+
+/** data URL cached for this revision, or undefined when it has not been read. */
+function cachedImage(path: string): string | undefined {
+  const revision = getTreeRevision();
+  if (revision !== imageRevision) {
+    imageCache.clear();
+    imageChars = 0;
+    imageRevision = revision;
+  }
+  return imageCache.get(path);
+}
+
+/** Keep one image under the budget, oldest first. */
+function rememberImage(path: string, url: string): void {
+  imageCache.set(path, url);
+  imageChars += url.length;
+  for (const [key, value] of imageCache) {
+    if (imageChars <= IMAGE_CACHE_CHARS) break;
+    imageCache.delete(key);
+    imageChars -= value.length;
+  }
+}
 
 /** data URL for a local image, or null when it is not a readable image. */
 async function readImage(path: string): Promise<string | null> {
-  const hit = imageCache.get(path);
+  const hit = cachedImage(path);
   if (hit !== undefined) return hit;
   try {
     const res = await fetch("/api/file-preview", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...tokenHeaders() },
       body: JSON.stringify({ path }),
     });
     if (!res.ok) return null;
@@ -39,11 +68,7 @@ async function readImage(path: string): Promise<string | null> {
     const data = (await res.json()) as Record<string, unknown> | null;
     if (data?.kind !== "image" || typeof data.mimeType !== "string" || typeof data.data !== "string") return null;
     const url = `data:${data.mimeType};base64,${data.data}`;
-    if (imageCache.size >= IMAGE_CACHE_LIMIT) {
-      const first = imageCache.keys().next().value;
-      if (first !== undefined) imageCache.delete(first);
-    }
-    imageCache.set(path, url);
+    rememberImage(path, url);
     return url;
   } catch {
     return null;

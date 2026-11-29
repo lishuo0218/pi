@@ -3,7 +3,7 @@
 // pane derives from a patch.
 import { describe, expect, it } from "vitest";
 import type { GitDiffFile, GitDiffLine } from "../../bridge/git/types";
-import { buildItems, diffStats, findHits, itemOf, type DiffItem } from "../../src/git/diff-rows.ts";
+import { buildItems, diffStats, findHits, HIT_LIMIT, itemOf, type DiffItem } from "../../src/git/diff-rows.ts";
 
 function ctx(text: string, old: number, next: number): GitDiffLine {
   return { kind: "ctx", text, old, new: next };
@@ -107,25 +107,51 @@ describe("findHits", () => {
   const patch = [file("a.txt", [ctx("Hello world", 1, 1), del("hello again", 2), add("HELLO", 2)])];
 
   it("finds every match, ignoring case by default", () => {
-    expect(findHits(patch, "hello", { caseSensitive: false, regex: false })).toEqual([
-      { file: 0, hunk: 0, row: 0, start: 0, length: 5 },
-      { file: 0, hunk: 0, row: 1, start: 0, length: 5 },
-      { file: 0, hunk: 0, row: 2, start: 0, length: 5 },
-    ]);
+    expect(findHits(patch, "hello", { caseSensitive: false, regex: false })).toEqual({
+      hits: [
+        { file: 0, hunk: 0, row: 0, start: 0, length: 5 },
+        { file: 0, hunk: 0, row: 1, start: 0, length: 5 },
+        { file: 0, hunk: 0, row: 2, start: 0, length: 5 },
+      ],
+      limited: false,
+    });
   });
 
   it("honours case sensitivity and regular expressions", () => {
-    expect(findHits(patch, "HELLO", { caseSensitive: true, regex: false })).toEqual([
+    expect(findHits(patch, "HELLO", { caseSensitive: true, regex: false }).hits).toEqual([
       { file: 0, hunk: 0, row: 2, start: 0, length: 5 },
     ]);
-    expect(findHits(patch, "^h.llo", { caseSensitive: false, regex: true })).toHaveLength(3);
+    expect(findHits(patch, "^h.llo", { caseSensitive: false, regex: true }).hits).toHaveLength(3);
   });
 
   it("reports nothing for an empty query, a broken pattern or a note line", () => {
-    expect(findHits(patch, "", { caseSensitive: false, regex: false })).toEqual([]);
-    expect(findHits(patch, "(", { caseSensitive: false, regex: true })).toEqual([]);
+    expect(findHits(patch, "", { caseSensitive: false, regex: false }).hits).toEqual([]);
+    expect(findHits(patch, "(", { caseSensitive: false, regex: true }).hits).toEqual([]);
     const note = [file("a.txt", [{ kind: "note", text: "\\ No newline at end of file" }])];
-    expect(findHits(note, "newline", { caseSensitive: false, regex: false })).toEqual([]);
+    expect(findHits(note, "newline", { caseSensitive: false, regex: false }).hits).toEqual([]);
+  });
+
+  it("steps past a zero-width match instead of losing the rest of the line", () => {
+    // `\s*` matches empty at index 0 of "a b": the old loop gave up there and
+    // never reported the space it covers on the same line.
+    const line = [file("a.txt", [ctx("a b", 1, 1)])];
+    expect(findHits(line, "\\s*", { caseSensitive: false, regex: true }).hits).toEqual([
+      { file: 0, hunk: 0, row: 0, start: 1, length: 1 },
+    ]);
+  });
+
+  it("stops at the hit cap and says the count is cut", () => {
+    const many = [file("a.txt", [ctx("x x x", 1, 1)])];
+    expect(findHits(many, "x", { caseSensitive: false, regex: false }).limited).toBe(false);
+    const crowded = [
+      file(
+        "a.txt",
+        Array.from({ length: HIT_LIMIT + 10 }, (_, index) => ctx(`hit ${index}`, index + 1, index + 1)),
+      ),
+    ];
+    const capped = findHits(crowded, "hit", { caseSensitive: false, regex: false });
+    expect(capped.hits).toHaveLength(HIT_LIMIT);
+    expect(capped.limited).toBe(true);
   });
 });
 
