@@ -13,6 +13,14 @@ import type { SessionStore } from "./session-store";
 import type { ResponseRecord } from "./protocol";
 import { IconChevron, IconGear, IconSearch, IconStar } from "./icons";
 import { saveSidebarWidth, setSidebarWidth } from "./sidebar-width";
+import {
+  getStreamWidth,
+  MAX_STREAM_WIDTH,
+  MIN_STREAM_WIDTH,
+  saveStreamWidth,
+  setStreamWidth,
+  STREAM_WIDTH_STEP,
+} from "./stream-width";
 import { Collapse } from "./collapse";
 import { ContextMenu } from "./context-menu";
 
@@ -112,6 +120,10 @@ export function Sidebar({
   const [groups, setGroups] = useState<SessionGroup[] | null>(null);
   const [query, setQuery] = useState("");
   const [showSettings, setShowSettings] = useState(false);
+  // Mirror of the stream width for the settings row. The module store stays the
+  // source of truth; the slider is the only thing that writes it, so reading it
+  // back after each move keeps the number and the layout in step.
+  const [streamWidth, setStreamWidthValue] = useState(getStreamWidth);
   // New-session dialog: dropdown selection ("" = current pi cwd) plus an
   // optional manual path that takes precedence when non-empty.
   const [showNew, setShowNew] = useState(false);
@@ -693,6 +705,22 @@ export function Sidebar({
                 onChange={(e) => void setAutoCompaction((e.target as HTMLInputElement).checked)}
               />
               自动压缩上下文
+            </label>
+            <label class="setting-row">
+              消息流宽度 {streamWidth}
+              <input
+                class="setting-range"
+                type="range"
+                min={MIN_STREAM_WIDTH}
+                max={MAX_STREAM_WIDTH}
+                step={STREAM_WIDTH_STEP}
+                value={streamWidth}
+                onInput={(e) => {
+                  setStreamWidth(Number((e.target as HTMLInputElement).value));
+                  setStreamWidthValue(getStreamWidth());
+                }}
+                onChange={() => saveStreamWidth()}
+              />
             </label>
             {store.state.steeringMode ? (
               <label class="setting-row">

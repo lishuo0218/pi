@@ -61,11 +61,12 @@
   /* 字体 */
   --font-sans: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
-  /* 内容区宽度：随窗口宽度计算，94% 比例 + 1100px 上限（DESIGN.md §4 的 860px 已按用户决策放宽）；减去右侧 ToDo 侧栏宽度 */
+  /* 内容区宽度：面板先占宽度，消息流/输入框/widget 各自取所在容器的 94%，上限是
+     --stream-max（设置里可拖，见 stream-width.ts）。不用 100vw 算，垂直滚动条宽度不参与 */
   --todo-w: 0px;
   --git-w: 0px;
-  --content-area: calc(100vw - var(--sidebar-w, 0px) - var(--git-w, 0px) - var(--todo-w, 0px));
-  --content-max: min(1100px, calc(var(--content-area) * 0.94));
+  --stream-max: 1100px;
+  --content-max: min(var(--stream-max), 94%);
   /* 滚动条：透明轨道 + 2px 圆角滑块，悬停与拖动时逐级加深 */
   --sb-thumb: color-mix(in srgb, var(--c-fg) 18%, transparent);
   --sb-thumb-hover: color-mix(in srgb, var(--c-fg) 32%, transparent);
@@ -435,17 +436,29 @@ body {
 .stream {
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: var(--sp-5) var(--sp-4) var(--sp-3);
+  padding: var(--sp-5) clamp(12px, 3vw, var(--sp-4)) var(--sp-3);
   display: flex;
   flex-direction: column;
   gap: var(--sp-5);
 }
 
-/* Agent 消息整体收拢块：流列内 84% 宽，居中（角色行/正文/工具卡片随容器一起居中） */
+/* Agent 消息整体收拢块：贴消息流左边界，用户气泡贴右边界，两侧各成一条竖线；
+   块内正文另有行长上限（见 .stream .md-body），代码与工具卡片仍用整块宽度 */
 .narrow {
   max-width: 84%;
   width: 100%;
-  align-self: center;
+  align-self: flex-start;
+}
+/* 窄窗口下 94%、内边距、84% 三层收窄会把正文挤到半屏，块宽回到整列 */
+@media (max-width: 900px) {
+  .narrow {
+    max-width: 100%;
+  }
+}
+
+/* 正文行长：宽屏上一行 140 字不利于扫读，收到 78ch；超出的代码块横向滚动 */
+.stream .md-body {
+  max-width: 78ch;
 }
 
 /* 用户消息：窄气泡，右边缘与消息流内容列右边缘对齐；
@@ -499,7 +512,7 @@ body {
 }
 
 /* 思考 + 命令的折叠组：一行摘要，展开后原位显示原有的思考块和工具卡片。
-   .narrow 让它与消息正文同宽居中（见 activity-group.tsx）。 */
+   .narrow 让它与消息正文左边界对齐（见 activity-group.tsx）。 */
 .activity-head {
   display: flex;
   align-items: center;
@@ -1894,8 +1907,12 @@ body {
 /* === 重试横幅 (F-26) === */
 .retry-banner {
   position: absolute;
-  left: calc(var(--sidebar-w, 0px) + var(--git-w, 0px) + var(--content-area) / 2);
-  transform: translateX(-50%);
+  /* Centred in the stream column (the viewport minus the panels) by its own box:
+     an auto-margin does it without the transform a measured width would need. */
+  left: calc(var(--sidebar-w, 0px) + var(--git-w, 0px));
+  right: var(--todo-w, 0px);
+  width: max-content;
+  margin-inline: auto;
   bottom: calc(var(--composer-space, 140px) + 80px);
   display: flex;
   align-items: center;
@@ -2343,6 +2360,12 @@ body {
   border: 1px solid var(--c-border);
   border-radius: 6px;
   padding: 2px 8px;
+}
+/* 消息流宽度滑杆：默认滑块形状，只换成前景色，与设置弹层的单色风格一致 */
+.setting-range {
+  flex: none;
+  width: 104px;
+  accent-color: var(--c-fg);
 }
 .panel-empty {
   font-size: 13px;

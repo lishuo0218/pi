@@ -17,6 +17,7 @@ import { RightPanel } from "./right-panel";
 import { tokenQuery } from "./access-token";
 import { getPreviewWidth, onPreviewWidthChange } from "./panel-width";
 import { getSidebarWidth, onSidebarWidthChange } from "./sidebar-width";
+import { getStreamWidth, onStreamWidthChange } from "./stream-width";
 import { closePreview, getPreviewRequest, onPreviewChange } from "./preview-target";
 import { GitView } from "./git/git-view";
 import { droppedMessages } from "./session-history";
@@ -96,6 +97,8 @@ export function App(): JSX.Element {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(getSidebarWidth);
   useEffect(() => onSidebarWidthChange(() => setSidebarWidth(getSidebarWidth())), []);
+  const [streamWidth, setStreamWidth] = useState(getStreamWidth);
+  useEffect(() => onStreamWidthChange(() => setStreamWidth(getStreamWidth())), []);
   const [injected, setInjected] = useState<{ v: number; text: string } | null>(null);
   const [readOnly, setReadOnly] = useState(false);
   const [piExited, setPiExited] = useState<{ code: number | null; signal: string | null } | null>(null);
@@ -138,6 +141,12 @@ export function App(): JSX.Element {
     const width = preview === null ? 300 : previewWidth;
     document.documentElement.style.setProperty("--todo-w", panelOpen ? `${width}px` : "0px");
   }, [panelOpen, preview, previewWidth]);
+
+  // The stream column's own cap, on top of the panels' widths: the stylesheet
+  // takes 94% of what they leave, so this is the last width in the chain.
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty("--stream-max", `${streamWidth}px`);
+  }, [streamWidth]);
 
   const pushToast = (text: string, err = false): void => {
     const id = ++toastSeq.current;
