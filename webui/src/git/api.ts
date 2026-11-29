@@ -7,6 +7,11 @@ import type {
   GitCommitDetail,
   GitCommitFile,
   GitConflictKind,
+  GitDiff,
+  GitDiffChange,
+  GitDiffFile,
+  GitDiffHunk,
+  GitDiffLine,
   GitErrorCode,
   GitFile,
   GitLineStats,
@@ -173,6 +178,81 @@ function parseRefs(value: unknown): GitRef[] {
   return refs;
 }
 
+function asChange(value: unknown): GitDiffChange | null {
+  switch (value) {
+    case "added":
+    case "deleted":
+    case "modified":
+    case "renamed":
+      return value;
+    default:
+      return null;
+  }
+}
+
+/** A line number the pane shows in a gutter. */
+function asLineNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function parseDiffLine(value: unknown): GitDiffLine | null {
+  if (!isRecord(value) || typeof value.text !== "string") return null;
+  if (value.kind === "note") return { kind: "note", text: value.text };
+  if (value.kind === "add") {
+    const next = asLineNumber(value.new);
+    return next === null ? null : { kind: "add", text: value.text, new: next };
+  }
+  if (value.kind === "del") {
+    const old = asLineNumber(value.old);
+    return old === null ? null : { kind: "del", text: value.text, old };
+  }
+  if (value.kind === "ctx") {
+    const old = asLineNumber(value.old);
+    const next = asLineNumber(value.new);
+    return old === null || next === null ? null : { kind: "ctx", text: value.text, old, new: next };
+  }
+  return null;
+}
+
+function parseDiffHunk(value: unknown, position: number): GitDiffHunk | null {
+  if (!isRecord(value) || value.index !== position || typeof value.header !== "string") return null;
+  if (!Array.isArray(value.lines)) return null;
+  const lines: GitDiffLine[] = [];
+  for (const entry of value.lines) {
+    const line = parseDiffLine(entry);
+    if (line === null) return null;
+    lines.push(line);
+  }
+  return { index: position, header: value.header, lines };
+}
+
+function parseDiffFile(value: unknown): GitDiffFile | null {
+  if (!isRecord(value) || typeof value.path !== "string" || typeof value.binary !== "boolean") return null;
+  if (!Array.isArray(value.hunks)) return null;
+  const change = asChange(value.change);
+  const origPath = value.origPath;
+  if (change === null) return null;
+  if (origPath !== null && typeof origPath !== "string") return null;
+  const hunks: GitDiffHunk[] = [];
+  for (const entry of value.hunks) {
+    const hunk = parseDiffHunk(entry, hunks.length);
+    if (hunk === null) return null;
+    hunks.push(hunk);
+  }
+  return { path: value.path, origPath, change, binary: value.binary, hunks };
+}
+
+function parseDiff(value: unknown): GitDiff | null {
+  if (!isRecord(value) || !Array.isArray(value.files)) return null;
+  const files: GitDiffFile[] = [];
+  for (const entry of value.files) {
+    const file = parseDiffFile(entry);
+    if (file === null) return null;
+    files.push(file);
+  }
+  return { files, truncated: value.truncated === true };
+}
+
 function parseErrorCode(value: unknown): GitErrorCode {
   switch (value) {
     case "invalid-request":
@@ -202,15 +282,10 @@ function parseResult(data: unknown): GitResult {
         : { ok: false, error: "invalid status reply", code: "failed" };
     }
     case "diff": {
-      const diff = data.diff;
-      if (!isRecord(diff) || typeof diff.text !== "string") {
-        return { ok: false, error: "invalid diff reply", code: "failed" };
-      }
-      return {
-        ok: true,
-        action: "diff",
-        diff: { text: diff.text, truncated: diff.truncated === true, binary: diff.binary === true },
-      };
+      const diff = parseDiff(data.diff);
+      return diff === null
+        ? { ok: false, error: "invalid diff reply", code: "failed" }
+        : { ok: true, action: "diff", diff };
     }
     case "commits": {
       const commits = parseCommits(data.commits);

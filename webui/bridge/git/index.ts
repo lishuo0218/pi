@@ -2,7 +2,7 @@
 // request in a non-repo directory fails with a setup state the page can show),
 // validates its own fields in validate.ts, runs one git command, and returns a
 // tagged result. Writes go through the per-repository queue in write.ts.
-import { applyHunk, readCommitDiff, readCommitFileDiff, readFileDiff } from "./diff.ts";
+import { applyHunk, readCommitDiff, readFileDiff } from "./diff.ts";
 import { readCommitDetail, readRefs } from "./detail.ts";
 import { readLog } from "./log.ts";
 import { draftCommitMessage } from "./message.ts";
@@ -24,11 +24,9 @@ export async function handleGit(body: unknown, cwd: string, piPath: string): Pro
     case "status":
       return readStatus(repo);
     case "fileDiff":
-      return readFileDiff(repo, request.path, request.side, request.context);
+      return readFileDiff(repo, request.path, request.mode, request.context);
     case "commitDiff":
       return readCommitDiff(repo, request.sha);
-    case "commitFileDiff":
-      return readCommitFileDiff(repo, request.sha, request.path);
     case "commitDetail":
       return readCommitDetail(repo, request.sha);
     case "refs":

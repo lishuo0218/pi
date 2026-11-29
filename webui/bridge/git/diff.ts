@@ -1,20 +1,14 @@
-// Patches for the Git view: a file's worktree or index diff, one commit's diff,
-// and applying one hunk of a file patch back into the index or the worktree.
-// The page only sends a hunk index; the patch itself is recomputed here so a
-// stale or hostile body can never apply lines the bridge did not see.
+// Patches for the Git view: a file's patch against HEAD, the index or the
+// worktree, one commit's whole patch, and applying one hunk of a file patch back
+// into the index or the worktree. The page only sends a hunk index; the patch
+// itself is recomputed here so a stale or hostile body can never apply lines the
+// bridge did not see.
 import { readFile } from "node:fs/promises";
 import { scopePath } from "../cwd-path.ts";
 import { errorText, OUTPUT_CAP, runGit, succeeded } from "./exec.ts";
+import { parseDiff, splitPatch } from "./patch.ts";
 import type { Repo } from "./repo.ts";
-import type { GitContext, GitDiff, GitErrorCode, GitResult, GitSide } from "./types.ts";
-
-/** git's own words for "this patch has no text hunks". */
-const BINARY_RE = /^(Binary files .* differ|GIT binary patch)$/m;
-const HUNK_RE = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/;
-
-function asDiff(text: string, truncated: boolean, binary: boolean): GitDiff {
-  return { text, truncated, binary: binary || BINARY_RE.test(text) };
-}
+import type { GitContext, GitDiff, GitDiffMode, GitErrorCode, GitResult, GitSide } from "./types.ts";
 
 /** Diff arguments shared by every read, so a patch stays applicable. */
 const DIFF_ARGS = ["--no-color", "--no-ext-diff", "--no-textconv"];
@@ -51,10 +45,11 @@ async function isUntracked(repo: Repo, path: string): Promise<boolean> {
 export async function filePatch(
   repo: Repo,
   path: string,
-  side: GitSide,
+  mode: GitDiffMode,
   context: GitContext,
 ): Promise<{ text: string; truncated: boolean; binary: boolean } | { error: string; code: GitErrorCode }> {
-  if (side === "worktree" && (await isUntracked(repo, path))) {
+  const untracked = mode !== "index" && (await isUntracked(repo, path));
+  if (untracked) {
     const scoped = await scopePath(repo.root, path);
     if (scoped.kind === "error") return { error: scoped.error, code: "invalid-request" };
     let raw: Buffer;
@@ -70,68 +65,52 @@ export async function filePatch(
     return { text: newFileDiff(path, text), truncated, binary: false };
   }
   const args = ["diff", ...DIFF_ARGS, ...contextArgs(context)];
-  if (side === "index") args.push("--cached");
+  if (mode === "index") args.push("--cached");
+  if (mode === "head") args.push("HEAD");
   // `--` guards a path that looks like an option.
   args.push("--", path);
   const run = await runGit(repo.root, args);
-  if (!succeeded(run)) return { error: errorText(run, "git diff"), code: "failed" };
-  return { text: run.stdout, truncated: run.truncated, binary: false };
+  if (succeeded(run)) return { text: run.stdout, truncated: run.truncated, binary: false };
+  if (mode !== "head") return { error: errorText(run, "git diff"), code: "failed" };
+  // A repository without a first commit has no HEAD to compare with; the index
+  // against the empty tree is then what the combined view can show.
+  const staged = await runGit(repo.root, [
+    "diff",
+    ...DIFF_ARGS,
+    ...contextArgs(context),
+    "--cached",
+    "--",
+    path,
+  ]);
+  if (!succeeded(staged)) return { error: errorText(run, "git diff"), code: "failed" };
+  return { text: staged.stdout, truncated: staged.truncated, binary: false };
 }
 
 /** One changed file's patch, as the page renders it. */
 export async function readFileDiff(
   repo: Repo,
   path: string,
-  side: GitSide,
+  mode: GitDiffMode,
   context: GitContext,
 ): Promise<GitResult> {
-  const patch = await filePatch(repo, path, side, context);
+  const patch = await filePatch(repo, path, mode, context);
   if ("error" in patch) return { ok: false, error: patch.error, code: patch.code };
-  return { ok: true, action: "diff", diff: asDiff(patch.text, patch.truncated, patch.binary) };
+  if (patch.binary) {
+    const file = { path, origPath: null, change: "modified" as const, binary: true, hunks: [] };
+    return { ok: true, action: "diff", diff: { files: [file], truncated: patch.truncated } };
+  }
+  // A patch git printed without paths (nothing should) still names the file the
+  // page asked about.
+  const files = parseDiff(patch.text).map((file) => (file.path === "" ? { ...file, path } : file));
+  return { ok: true, action: "diff", diff: { files, truncated: patch.truncated } };
 }
 
-/** One commit's patch. */
+/** One commit's whole patch, every touched file in one scroll. */
 export async function readCommitDiff(repo: Repo, sha: string): Promise<GitResult> {
   const run = await runGit(repo.root, ["show", ...DIFF_ARGS, "--unified=3", "--patch", "--format=", sha]);
   if (!succeeded(run)) return { ok: false, error: errorText(run, "git show"), code: "failed" };
-  return { ok: true, action: "diff", diff: asDiff(run.stdout, run.truncated, false) };
-}
-
-/** One file's patch inside a commit; `--` guards a path that looks like an option. */
-export async function readCommitFileDiff(repo: Repo, sha: string, path: string): Promise<GitResult> {
-  const run = await runGit(repo.root, [
-    "show",
-    ...DIFF_ARGS,
-    "--unified=3",
-    "--patch",
-    "--format=",
-    sha,
-    "--",
-    path,
-  ]);
-  if (!succeeded(run)) return { ok: false, error: errorText(run, "git show"), code: "failed" };
-  return { ok: true, action: "diff", diff: asDiff(run.stdout, run.truncated, false) };
-}
-
-/**
- * Split a one-file patch into its header and its hunks. Null when there is no
- * hunk to apply (binary patch, or no diff at all).
- */
-export function splitHunks(text: string): { header: string[]; hunks: string[][] } | null {
-  const header: string[] = [];
-  const hunks: string[][] = [];
-  let current: string[] | null = null;
-  for (const line of text.split("\n")) {
-    if (HUNK_RE.test(line)) {
-      current = [line];
-      hunks.push(current);
-      continue;
-    }
-    if (current === null) header.push(line);
-    else current.push(line);
-  }
-  if (hunks.length === 0) return null;
-  return { header, hunks };
+  const diff: GitDiff = { files: parseDiff(run.stdout), truncated: run.truncated };
+  return { ok: true, action: "diff", diff };
 }
 
 /**
@@ -153,12 +132,12 @@ export async function applyHunk(
   const patch = await filePatch(repo, request.path, request.side, request.context);
   if ("error" in patch) return { ok: false, error: patch.error, code: patch.code };
   if (patch.truncated) return { ok: false, error: "diff 过长，无法按块应用", code: "failed" };
-  const split = splitHunks(patch.text);
-  const hunk = split?.hunks[request.hunk];
-  if (split === null || hunk === undefined) {
+  const raw = splitPatch(patch.text)[0];
+  const hunk = raw?.hunks[request.hunk];
+  if (raw === undefined || hunk === undefined) {
     return { ok: false, error: "这个改动块已经不存在，请刷新后重试", code: "failed" };
   }
-  const text = `${[...split.header, ...hunk].join("\n")}\n`;
+  const text = `${[...raw.header, hunk.header, ...hunk.lines].join("\n")}\n`;
   const args = ["apply"];
   if (request.op === "stage") args.push("--cached");
   if (request.op === "unstage") args.push("--cached", "--reverse");

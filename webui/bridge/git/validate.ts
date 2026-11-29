@@ -3,7 +3,7 @@
 // malformed request is refused instead of being run against the repository.
 // Paths are repository-relative by contract; an absolute or escaping path is
 // rejected so `--` cannot be turned into "somewhere else on disk".
-import type { GitContext, GitRequest, GitSide } from "./types.ts";
+import type { GitContext, GitDiffMode, GitRequest, GitSide } from "./types.ts";
 
 const SHA_RE = /^[0-9a-f]{4,64}$/i;
 /** A commit message longer than this is a paste accident, not a message. */
@@ -36,6 +36,10 @@ function asPaths(value: unknown): string[] | null {
 
 function asSide(value: unknown): GitSide | null {
   return value === "worktree" || value === "index" ? value : null;
+}
+
+function asDiffMode(value: unknown): GitDiffMode | null {
+  return value === "head" || value === "index" || value === "worktree" ? value : null;
 }
 
 function asContext(value: unknown): GitContext | null {
@@ -78,18 +82,14 @@ export function parseRequest(body: unknown): GitRequest | null {
     case "status":
       return { action: "status" };
     case "fileDiff": {
-      const side = asSide(body.side);
+      const mode = asDiffMode(body.mode);
       const context = asContext(body.context);
-      if (!isRepoPath(body.path) || side === null || context === null) return null;
-      return { action: "fileDiff", path: body.path, side, context };
+      if (!isRepoPath(body.path) || mode === null || context === null) return null;
+      return { action: "fileDiff", path: body.path, mode, context };
     }
     case "commitDiff": {
       if (typeof body.sha !== "string" || !SHA_RE.test(body.sha)) return null;
       return { action: "commitDiff", sha: body.sha };
-    }
-    case "commitFileDiff": {
-      if (typeof body.sha !== "string" || !SHA_RE.test(body.sha) || !isRepoPath(body.path)) return null;
-      return { action: "commitFileDiff", sha: body.sha, path: body.path };
     }
     case "commitDetail": {
       if (typeof body.sha !== "string" || !SHA_RE.test(body.sha)) return null;

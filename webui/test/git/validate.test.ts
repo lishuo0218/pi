@@ -8,10 +8,10 @@ import { parseRequest } from "../../bridge/git/validate.ts";
 describe("parseRequest", () => {
   it("accepts the documented actions", () => {
     expect(parseRequest({ action: "status" })).toEqual({ action: "status" });
-    expect(parseRequest({ action: "fileDiff", path: "a.txt", side: "index", context: "full" })).toEqual({
+    expect(parseRequest({ action: "fileDiff", path: "a.txt", mode: "index", context: "full" })).toEqual({
       action: "fileDiff",
       path: "a.txt",
-      side: "index",
+      mode: "index",
       context: "full",
     });
     expect(parseRequest({ action: "log", limit: 50, skip: 100 })).toEqual({
@@ -41,11 +41,16 @@ describe("parseRequest", () => {
     });
     expect(parseRequest({ action: "refs" })).toEqual({ action: "refs" });
     expect(parseRequest({ action: "commitDetail", sha: "a1b2c3d" })).not.toBeNull();
-    expect(parseRequest({ action: "commitFileDiff", sha: "a1b2c3d", path: "a.txt" })).not.toBeNull();
-    expect(parseRequest({ action: "commitFileDiff", sha: "a1b2c3d", path: "../b" })).toBeNull();
+    expect(parseRequest({ action: "commitFileDiff", sha: "a1b2c3d", path: "a.txt" })).toBeNull();
     // Network actions carry no fields at all.
     for (const action of ["fetch", "pull", "push"]) {
       expect(parseRequest({ action })).toEqual({ action });
+    }
+  });
+
+  it("refuses a diff side it does not know", () => {
+    for (const mode of [undefined, "both", "HEAD", ""]) {
+      expect(parseRequest({ action: "fileDiff", path: "a.txt", mode, context: "small" })).toBeNull();
     }
   });
 

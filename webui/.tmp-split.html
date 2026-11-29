@@ -1,0 +1,41 @@
+<!doctype html>
+<html data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../webui/dist/assets/index-C5GyGVWV.css" />
+  </head>
+  <body style="margin: 0; background: #111">
+    <div id="host" style="width: 900px; height: 600px; display: flex; flex-direction: column">
+      <div class="gv-pane">
+        <div class="gv-tools"><span class="gv-grow"></span><span class="gv-stats"><span class="gv-add-count">+3</span></span></div>
+        <div class="gv-diff-body">
+          <div class="gv-scroll" id="scroll">
+            <div class="gv-lines" id="lines" style="height: 88px; padding-top: 0; width: max(100%, 130ch)">
+              <div class="gv-row gv-file-head"><span class="gv-caret">▾</span><span class="gv-file-path"><span class="gv-dir">src/</span>a.ts</span></div>
+              <div class="gv-row gv-duo">
+                <div class="gv-half gv-ctx">
+                  <span class="gv-gutter"><span class="gv-num">1</span><span class="gv-sign"> </span></span>
+                  <span class="gv-text">const a = 1;</span>
+                </div>
+                <div class="gv-half gv-ctx">
+                  <span class="gv-gutter"><span class="gv-num">1</span><span class="gv-sign"> </span></span>
+                  <span class="gv-text">const a = 1;</span>
+                </div>
+              </div>
+              <div class="gv-row gv-duo">
+                <div class="gv-half gv-del">
+                  <span class="gv-gutter"><span class="gv-num">2</span><span class="gv-sign">-</span></span>
+                  <span class="gv-text">const b = 2; /* a fairly long line of removed code */</span>
+                </div>
+                <div class="gv-half gv-add">
+                  <span class="gv-gutter"><span class="gv-num">2</span><span class="gv-sign">+</span></span>
+                  <span class="gv-text">const b = 3;</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

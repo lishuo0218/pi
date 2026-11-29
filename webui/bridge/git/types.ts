@@ -2,8 +2,15 @@
 // shapes the page renders. The page imports these as types only, so this file
 // must stay free of runtime imports.
 
-/** Which diff of a changed file a request is about. */
+/** One side of a changed file, as staging operations name it. */
 export type GitSide = "worktree" | "index";
+
+/**
+ * Which patch of a changed file a read is about: `head` is the combined view
+ * (index and worktree against HEAD, what `git diff HEAD` shows), the other two
+ * are one side against its base.
+ */
+export type GitDiffMode = "head" | "index" | "worktree";
 
 /**
  * How much unchanged context a file patch carries. `full` lets the page fold
@@ -98,11 +105,39 @@ export type GitCommitDetail = {
   files: GitCommitFile[];
 };
 
-/** A patch as git printed it, plus the flags the page needs to render it. */
-export type GitDiff = {
-  text: string;
-  truncated: boolean;
+/** One rendered line of a patch, with the line number its gutter shows. */
+export type GitDiffLine =
+  | { kind: "ctx"; text: string; old: number; new: number }
+  | { kind: "add"; text: string; new: number }
+  | { kind: "del"; text: string; old: number }
+  /** `\ No newline at end of file`; kept as git wrote it. */
+  | { kind: "note"; text: string };
+
+/** One hunk of a file patch; `index` is what a hunk write names. */
+export type GitDiffHunk = {
+  index: number;
+  header: string;
+  lines: GitDiffLine[];
+};
+
+/** What the patch does with the file as a whole. */
+export type GitDiffChange = "added" | "deleted" | "modified" | "renamed";
+
+/** One file of a patch, as the pane renders it (header, hunks, or no text at all). */
+export type GitDiffFile = {
+  path: string;
+  /** Source path of a rename/copy, else null. */
+  origPath: string | null;
+  change: GitDiffChange;
   binary: boolean;
+  hunks: GitDiffHunk[];
+};
+
+/** A whole patch: every file it touches, parsed and numbered by the bridge. */
+export type GitDiff = {
+  files: GitDiffFile[];
+  /** Output hit the read cap, so the last hunk may be incomplete. */
+  truncated: boolean;
 };
 
 /**
@@ -120,9 +155,8 @@ export type GitErrorCode =
 
 export type GitRequest =
   | { action: "status" }
-  | { action: "fileDiff"; path: string; side: GitSide; context: GitContext }
+  | { action: "fileDiff"; path: string; mode: GitDiffMode; context: GitContext }
   | { action: "commitDiff"; sha: string }
-  | { action: "commitFileDiff"; sha: string; path: string }
   | { action: "commitDetail"; sha: string }
   | { action: "refs" }
   | {

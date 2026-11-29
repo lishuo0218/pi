@@ -8,6 +8,7 @@ import type {
   GitCommitDetail,
   GitContext,
   GitDiff,
+  GitDiffMode,
   GitErrorCode,
   GitFile,
   GitRefNames,
@@ -25,10 +26,17 @@ export type GitStatusState =
 /** Which commits the history column walks. */
 export type GitScope = { kind: "head" } | { kind: "all" } | { kind: "ref"; name: string };
 
-/** What the right pane shows: one file side, or one commit (all of it or one file). */
+/** What the right pane shows: one file's patch, or one commit's whole patch. */
 export type GitSelection =
-  | { kind: "file"; path: string; side: GitSide; untracked: boolean }
-  | { kind: "commit"; commit: GitCommit; file: string | null };
+  | { kind: "file"; path: string; mode: GitDiffMode; untracked: boolean }
+  | {
+      kind: "commit";
+      commit: GitCommit;
+      /** File the patch is scrolled to, and the one the detail list highlights. */
+      file: string | null;
+      /** Bumped by a file click, so clicking the current file scrolls again. */
+      focus: number;
+    };
 
 export type GitDiffState =
   | { kind: "idle" }
@@ -71,6 +79,8 @@ export class GitStore {
   status: GitStatusState = { kind: "loading" };
   selection: GitSelection | null = null;
   diff: GitDiffState = { kind: "idle" };
+  /** Patch of the open file: both sides against HEAD, the index, or the worktree. */
+  diffMode: GitDiffMode = "head";
   /** Context of the open file patch; `full` folds the gaps instead of hiding them. */
   context: GitContext = "small";
   detail: GitDetailState = { kind: "idle" };
@@ -167,8 +177,8 @@ export class GitStore {
   }
 
   /**
-   * Keep the selection valid across refreshes: a file that moved from the
-   * worktree side to the index follows it (staging leaves the user looking at
+   * Keep the selection valid across refreshes: a single-side view follows the
+   * change when it moves to the other side (staging leaves the user looking at
    * the side they just changed), and a file that became clean is dropped.
    */
   private reconcileSelection(status: GitStatus): void {
@@ -180,19 +190,26 @@ export class GitStore {
       this.diff = { kind: "idle" };
       return;
     }
-    const hasWorktree = file.worktree !== ".";
+    const hasWorktree = file.worktree !== "." || file.untracked;
     const hasIndex = file.index !== ".";
-    if (selection.side === "worktree" && !hasWorktree && hasIndex) {
-      this.selection = { ...selection, side: "index", untracked: file.untracked };
-      return;
-    }
-    if (selection.side === "index" && !hasIndex && hasWorktree) {
-      this.selection = { ...selection, side: "worktree", untracked: file.untracked };
-      return;
-    }
     if (!hasWorktree && !hasIndex) {
       this.selection = null;
       this.diff = { kind: "idle" };
+      return;
+    }
+    if (selection.mode === "head") {
+      // An untracked file is in neither HEAD nor the index: only the worktree
+      // side has anything to show.
+      if (file.untracked) this.selection = { ...selection, mode: "worktree", untracked: true };
+      else if (selection.untracked !== file.untracked) this.selection = { ...selection, untracked: file.untracked };
+      return;
+    }
+    if (selection.mode === "index" && !hasIndex) {
+      this.selection = { ...selection, mode: "worktree", untracked: file.untracked };
+      return;
+    }
+    if (selection.mode === "worktree" && !hasWorktree) {
+      this.selection = { ...selection, mode: "index", untracked: file.untracked };
     }
   }
 
@@ -201,9 +218,46 @@ export class GitStore {
     if (!this.writing) await this.fetchDiff(false);
   }
 
-  selectFile(file: GitFile, side: GitSide): void {
-    this.selection = { kind: "file", path: file.path, side, untracked: file.untracked };
+  /** Open one file in the pane-wide mode, falling back to a side that has it. */
+  selectFile(file: GitFile): void {
+    this.selection = {
+      kind: "file",
+      path: file.path,
+      mode: GitStore.modeFor(file, this.diffMode),
+      untracked: file.untracked,
+    };
     this.detail = { kind: "idle" };
+    void this.fetchDiff(true);
+  }
+
+  /**
+   * A single-side view of a file with no change on that side is an empty pane;
+   * the other side is the one the user wants to see.
+   */
+  private static modeFor(file: GitFile, mode: GitDiffMode): GitDiffMode {
+    // An untracked file is in neither HEAD nor the index.
+    if (file.untracked) return "worktree";
+    const hasWorktree = file.worktree !== ".";
+    const hasIndex = file.index !== ".";
+    if (mode === "index" && !hasIndex && hasWorktree) return "worktree";
+    if (mode === "worktree" && !hasWorktree && hasIndex) return "index";
+    return mode;
+  }
+
+  /** Switch the open file patch between the combined view and one side. */
+  setDiffMode(mode: GitDiffMode): void {
+    if (this.diffMode === mode) return;
+    this.diffMode = mode;
+    const selection = this.selection;
+    if (selection === null || selection.kind !== "file") {
+      this.emit();
+      return;
+    }
+    const file =
+      this.status.kind === "ready"
+        ? this.status.status.files.find((entry) => entry.path === selection.path)
+        : undefined;
+    this.selection = { ...selection, mode: file === undefined ? mode : GitStore.modeFor(file, mode) };
     void this.fetchDiff(true);
   }
 
@@ -217,20 +271,28 @@ export class GitStore {
     ) {
       return;
     }
-    this.selection = { kind: "commit", commit, file: null };
+    this.selection = { kind: "commit", commit, file: null, focus: 0 };
     this.detail = { kind: "loading" };
     this.emit();
     void this.loadDetail(commit.sha);
     void this.fetchDiff(true);
   }
 
-  /** Open one file of the selected commit, or the whole commit for null. */
-  selectCommitFile(path: string | null): void {
+  /** Scroll the commit's patch to one of its files, or to the top for null. */
+  focusCommitFile(path: string | null): void {
     const selection = this.selection;
     if (selection === null || selection.kind !== "commit") return;
-    if (selection.file === path && this.diff.kind !== "error") return;
+    this.selection = { ...selection, file: path, focus: selection.focus + 1 };
+    this.emit();
+  }
+
+  /** Track the file under the pinned header while the commit patch scrolls. */
+  followCommitFile(path: string | null): void {
+    const selection = this.selection;
+    if (selection === null || selection.kind !== "commit") return;
+    if (selection.file === path) return;
     this.selection = { ...selection, file: path };
-    void this.fetchDiff(true);
+    this.emit();
   }
 
   /**
@@ -249,7 +311,7 @@ export class GitStore {
       return;
     }
     if (res.action !== "detail") return;
-    this.selection = { kind: "commit", commit: res.detail.commit, file: null };
+    this.selection = { kind: "commit", commit: res.detail.commit, file: null, focus: 0 };
     this.detail = { kind: "ready", detail: res.detail };
     this.emit();
     await this.fetchDiff(true);
@@ -268,8 +330,13 @@ export class GitStore {
     }
     if (res.action !== "detail") return;
     this.detail = { kind: "ready", detail: res.detail };
-    // The detail read also refreshes the row's refs and parents.
-    if (this.selection === selection) this.selection = { ...selection, commit: res.detail.commit };
+    // The detail read also refreshes the row's refs and parents. The current
+    // selection is kept as-is apart from the commit, so a file that was focused
+    // while the detail loaded stays focused.
+    const current = this.selection;
+    if (current !== null && current.kind === "commit" && current.commit.sha === sha) {
+      this.selection = { ...current, commit: res.detail.commit };
+    }
     this.emit();
   }
 
@@ -289,12 +356,8 @@ export class GitStore {
   }
 
   private requestFor(selection: GitSelection): GitRequest {
-    if (selection.kind === "commit") {
-      return selection.file === null
-        ? { action: "commitDiff", sha: selection.commit.sha }
-        : { action: "commitFileDiff", sha: selection.commit.sha, path: selection.file };
-    }
-    return { action: "fileDiff", path: selection.path, side: selection.side, context: this.context };
+    if (selection.kind === "commit") return { action: "commitDiff", sha: selection.commit.sha };
+    return { action: "fileDiff", path: selection.path, mode: selection.mode, context: this.context };
   }
 
   /** Read the selected patch; `showLoading` is false for silent refreshes. */
@@ -311,8 +374,8 @@ export class GitStore {
       this.emit();
     }
     const res = await callGit(this.requestFor(selection));
-    // A newer selection or refresh owns the pane now.
-    if (seq !== this.diffSeq || this.selection !== selection) return;
+    // A newer read (another file, another mode, another context) owns the pane.
+    if (seq !== this.diffSeq) return;
     if (!res.ok) {
       this.diff = { kind: "error", error: res.error, code: res.code };
       this.emit();
@@ -364,26 +427,31 @@ export class GitStore {
   }
 
   /**
-   * After staging (or unstaging) the open file, keep looking at the side that
-   * now holds the change instead of leaving the pane on the emptied side.
+   * After staging (or unstaging) the open file, a single-side view follows the
+   * change to the side that now holds it. The combined view already shows it.
    */
   private followWrittenSide(request: GitRequest): void {
     const selection = this.selection;
     if (selection === null || selection.kind !== "file") return;
     let paths: string[] = [];
-    let target: GitSide | null = null;
+    let from: GitSide | null = null;
+    let to: GitDiffMode | null = null;
     if (request.action === "stage") {
       paths = request.paths;
-      target = "index";
+      from = "worktree";
+      to = "index";
     } else if (request.action === "unstage") {
       paths = request.paths;
-      target = "worktree";
+      from = "index";
+      to = "worktree";
     } else if (request.action === "hunk") {
       paths = [request.path];
-      target = request.op === "stage" ? "index" : request.op === "unstage" ? "worktree" : null;
+      from = request.op === "stage" ? "worktree" : request.op === "unstage" ? "index" : null;
+      to = request.op === "stage" ? "index" : request.op === "unstage" ? "worktree" : null;
     }
-    if (target === null || !paths.includes(selection.path)) return;
-    this.selection = { ...selection, side: target };
+    if (from === null || to === null || !paths.includes(selection.path)) return;
+    if (selection.mode !== from) return;
+    this.selection = { ...selection, mode: to };
   }
 
   stage(paths: string[]): Promise<boolean> {

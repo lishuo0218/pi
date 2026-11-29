@@ -2,15 +2,14 @@
 // and holds the commit box, the changed files and the history; the selected patch
 // or commit opens in a diff overlay to its right. Esc closes the overlay first,
 // then the panel; writes stop here for confirmation.
-import { useEffect, useMemo, useRef } from "preact/hooks";
+import { useCallback, useEffect, useRef } from "preact/hooks";
 import { useSyncExternalStore } from "preact/compat";
 import type { JSX } from "preact";
-import type { GitFile, GitSide, GitStatus } from "../../bridge/git/types";
+import type { GitDiffMode, GitFile, GitSide, GitStatus } from "../../bridge/git/types";
 import { GitChanges } from "./changes";
 import { GitCommitBox } from "./commit";
 import { GitDiffView, type HunkActions } from "./diff-view";
 import { GitCommitDetail } from "./commit-detail";
-import { parsePatch } from "./diff-parse";
 import { GitHistory } from "./history";
 import { GitStore } from "./store";
 
@@ -56,6 +55,10 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
     () => store.version,
   );
 
+  // A commit patch is one continuous scroll, so the detail above it highlights
+  // whichever file the reader scrolled into.
+  const followCommitFile = useCallback((path: string | null) => store.followCommitFile(path), [store]);
+
   useEffect(() => {
     store.start();
     return () => store.dispose();
@@ -99,56 +102,63 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
   const canPull = tracked && !store.busy && (status?.behind ?? 0) > 0;
   const canPush = tracked && !store.busy && (status?.ahead ?? 0) > 0;
 
-  const rows = useMemo(
-    () => (diffState.kind === "ready" ? parsePatch(diffState.diff.text) : []),
-    [diffState],
-  );
-
   /** The file the open patch belongs to, for its header and its actions. */
   const openFile: GitFile | null =
     selection !== null && selection.kind === "file" && status !== null
       ? (status.files.find((file) => file.path === selection.path) ?? null)
       : null;
-  const openSide: GitSide | null = selection !== null && selection.kind === "file" ? selection.side : null;
+  const openPath = selection !== null && selection.kind === "file" ? selection.path : null;
+  const openMode: GitDiffMode | null = selection !== null && selection.kind === "file" ? selection.mode : null;
+  /** One side of the index, the only modes a hunk can be staged from. */
+  const hunkSide: GitSide | null = openMode === "index" || openMode === "worktree" ? openMode : null;
+  const hasIndex = openFile !== null && openFile.index !== ".";
+  const hasWorktree = openFile !== null && (openFile.worktree !== "." || openFile.untracked);
   const canHunk =
+    hunkSide !== null &&
     diffState.kind === "ready" &&
     !diffState.diff.truncated &&
-    !diffState.diff.binary &&
-    rows.some((row) => row.kind === "hunk") &&
+    diffState.diff.files.some((file) => file.hunks.length > 0) &&
     openFile !== null &&
     openFile.conflict === null;
-  const hunkActions: HunkActions = canHunk && selection !== null && selection.kind === "file" && openSide !== null
-    ? (hunk: number) => (
-        <span class="gv-hunk-btns">
-          {openSide === "worktree" ? (
-            <button class="gv-mini" disabled={store.busy} title="只暂存这一块" onClick={() => void store.hunk(selection.path, openSide, hunk, "stage")}>
-              暂存
-            </button>
-          ) : (
-            <button class="gv-mini" disabled={store.busy} title="从索引中撤出这一块" onClick={() => void store.hunk(selection.path, openSide, hunk, "unstage")}>
-              取消暂存
-            </button>
-          )}
-          {selection.untracked ? null : (
-            <button
-              class="gv-mini danger"
-              disabled={store.busy}
-              title="丢弃这一块"
-              onClick={() =>
-                store.requestDiscardFile(
-                  selection.path,
-                  openSide,
-                  hunk,
-                  `丢弃 ${selection.path} 的这一个改动块？`,
-                )
-              }
-            >
-              丢弃
-            </button>
-          )}
-        </span>
-      )
-    : null;
+  const hunkActions: HunkActions | null =
+    canHunk && openPath !== null && hunkSide !== null
+      ? (hunk: number) => (
+          <span class="gv-hunk-btns">
+            {hunkSide === "worktree" ? (
+              <button
+                class="gv-mini"
+                disabled={store.busy}
+                title="只暂存这一块"
+                onClick={() => void store.hunk(openPath, hunkSide, hunk, "stage")}
+              >
+                暂存
+              </button>
+            ) : (
+              <button
+                class="gv-mini"
+                disabled={store.busy}
+                title="从索引中撤出这一块"
+                onClick={() => void store.hunk(openPath, hunkSide, hunk, "unstage")}
+              >
+                取消暂存
+              </button>
+            )}
+            {openFile?.untracked ? null : (
+              <button
+                class="gv-mini danger"
+                disabled={store.busy}
+                title="丢弃这一块"
+                onClick={() =>
+                  store.requestDiscardFile(openPath, hunkSide, hunk, `丢弃 ${openPath} 的这一个改动块？`)
+                }
+              >
+                丢弃
+              </button>
+            )}
+          </span>
+        )
+      : null;
+
 
   return (
     <>
@@ -250,25 +260,53 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
                 <span class="gv-main-title" title={selection.path}>
                   {selection.path}
                 </span>
-                <span class="gv-chip">{openSide === "index" ? "已暂存" : "工作区"}</span>
+                <span class="gv-seg gv-seg-sm">
+                  <button
+                    class={selection.mode === "head" ? "on" : ""}
+                    title="工作区相对 HEAD 的全部改动"
+                    disabled={openFile !== null && openFile.untracked}
+                    onClick={() => store.setDiffMode("head")}
+                  >
+                    全部
+                  </button>
+                  <button
+                    class={selection.mode === "index" ? "on" : ""}
+                    title="索引相对 HEAD 的改动"
+                    disabled={!hasIndex}
+                    onClick={() => store.setDiffMode("index")}
+                  >
+                    已暂存
+                  </button>
+                  <button
+                    class={selection.mode === "worktree" ? "on" : ""}
+                    title="工作区相对索引的改动"
+                    disabled={!hasWorktree}
+                    onClick={() => store.setDiffMode("worktree")}
+                  >
+                    工作区
+                  </button>
+                </span>
                 {openFile !== null && openFile.conflict !== null ? <span class="gv-chip warn">冲突</span> : null}
                 <span class="gv-head-spacer" />
                 {openFile === null || openFile.conflict !== null ? null : (
                   <span class="gv-main-actions">
-                    {openSide === "worktree" ? (
-                      <button class="gv-mini" disabled={store.busy} onClick={() => void store.stage([selection.path])}>
-                        {openFile.untracked ? "跟踪文件" : "暂存文件"}
-                      </button>
-                    ) : (
-                      <button class="gv-mini" disabled={store.busy} onClick={() => void store.unstage([selection.path])}>
-                        取消暂存
-                      </button>
-                    )}
+                    <button
+                      class="gv-mini"
+                      disabled={store.busy || !hasWorktree}
+                      onClick={() => void store.stage([selection.path])}
+                    >
+                      {openFile.untracked ? "跟踪文件" : "暂存文件"}
+                    </button>
+                    <button class="gv-mini" disabled={store.busy || !hasIndex} onClick={() => void store.unstage([selection.path])}>
+                      取消暂存
+                    </button>
                     <button
                       class="gv-mini danger"
                       disabled={store.busy}
                       onClick={() => {
-                        const scope = openFile.untracked ? "untracked" : openSide === "index" ? "all" : "worktree";
+                        // The discarded change is the one the pane shows: the
+                        // worktree side alone, or both sides of the index.
+                        const scope = openFile.untracked ? "untracked" : selection.mode === "worktree" ? "worktree" : "all";
                         const verb = openFile.untracked ? "删除" : "丢弃";
                         store.requestDiscard([selection.path], scope, `${verb} ${selection.path} 的改动？`);
                       }}
@@ -294,19 +332,22 @@ export function GitView({ onClose }: { onClose: () => void }): JSX.Element {
           {diffState.kind === "ready" && diffState.diff.truncated ? (
             <div class="gv-banner">patch 超过 1 MB，已截断；按块操作已禁用。</div>
           ) : null}
-          {diffState.kind === "ready" && diffState.diff.binary ? (
-            <p class="gv-empty pad">二进制文件没有文本 diff。</p>
-          ) : diffState.kind === "loading" ? (
+          {diffState.kind === "loading" ? (
             <p class="gv-empty pad">读取 diff…</p>
           ) : diffState.kind === "error" ? (
             <p class="gv-empty pad err">{diffState.error}</p>
-          ) : diffState.kind === "ready" && rows.length === 0 ? (
-            <p class="gv-empty pad">没有差异。</p>
+          ) : diffState.kind === "ready" && diffState.diff.files.length === 0 ? (
+            <p class="gv-empty pad">
+              {selection.kind === "file" && selection.mode === "worktree"
+                ? "工作区没有这个文件的改动，改动都在索引里。"
+                : "没有差异。"}
+            </p>
           ) : diffState.kind === "ready" ? (
             <GitDiffView
-              rows={rows}
-              path={selection.kind === "commit" ? (selection.file ?? "") : selection.path}
+              files={diffState.diff.files}
               hunkActions={hunkActions}
+              focus={selection.kind === "commit" ? { path: selection.file, seq: selection.focus } : null}
+              onVisibleFile={selection.kind === "commit" ? followCommitFile : undefined}
             />
           ) : null}
         </section>

@@ -1,8 +1,8 @@
 // Commit detail and ref discovery against real repositories: the file list with
-// its line counts, one file's patch, merge commits without a file list, and the
-// branch/remote/tag names the history filter lists.
+// its line counts, merge commits without a file list, and the branch/remote/tag
+// names the history filter lists.
 import { afterEach, describe, expect, it } from "vitest";
-import { call, cleanupAll, diffOf, git, makeDir, makeRepo, write, type Fixture } from "./helpers.ts";
+import { call, cleanupAll, git, makeDir, makeRepo, write, type Fixture } from "./helpers.ts";
 
 const fixtures: Fixture[] = [];
 afterEach(() => cleanupAll(fixtures));
@@ -78,15 +78,6 @@ describe("commitDetail", () => {
     const { dir } = await repoWithChanges();
     const reply = await call(dir, { action: "commitDetail", sha: "0".repeat(40) });
     expect(reply.ok).toBe(false);
-  });
-});
-
-describe("commitFileDiff", () => {
-  it("patches only the named file", async () => {
-    const { dir, sha } = await repoWithChanges();
-    const diff = diffOf(await call(dir, { action: "commitFileDiff", sha, path: "a.txt" }));
-    expect(diff.text).toContain("+four");
-    expect(diff.text).not.toContain("blob.bin");
   });
 });
 

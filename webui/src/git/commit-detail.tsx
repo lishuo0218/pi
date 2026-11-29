@@ -1,6 +1,7 @@
 // Commit strip above the patch: author, date, parent links and the commit's file
-// list with line counts. Choosing a file there narrows the pane from the whole
-// commit patch to that one file; "全部改动" goes back.
+// list with line counts. The patch below is the whole commit, so a file in the
+// list scrolls to its header there; scrolling the patch highlights the file the
+// reader is in.
 import type { JSX } from "preact";
 import { CopyButton } from "../copy-button";
 import { pathParts } from "./path-parts";
@@ -50,7 +51,7 @@ export function GitCommitDetail({ store }: { store: GitStore }): JSX.Element | n
         <div class="gv-detail-files">
           <button
             class={`gv-detail-file all${selection.file === null ? " active" : ""}`}
-            onClick={() => store.selectCommitFile(null)}
+            onClick={() => store.focusCommitFile(null)}
           >
             全部改动
           </button>
@@ -61,7 +62,7 @@ export function GitCommitDetail({ store }: { store: GitStore }): JSX.Element | n
                 class={`gv-detail-file${selection.file === file.path ? " active" : ""}`}
                 key={file.path}
                 title={file.path}
-                onClick={() => store.selectCommitFile(file.path)}
+                onClick={() => store.focusCommitFile(file.path)}
               >
                 <span class="gv-path">
                   <span class="gv-dir">{dir}</span>

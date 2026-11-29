@@ -114,7 +114,7 @@ export function GitChanges({ store, status }: { store: GitStore; status: GitStat
                 store={store}
                 section={section}
                 file={file}
-                active={isOpen(store, section, file)}
+                active={isOpen(store, file)}
               />
             ))}
           </Collapse>
@@ -124,15 +124,9 @@ export function GitChanges({ store, status }: { store: GitStore; status: GitStat
   );
 }
 
-function isOpen(store: GitStore, section: Section, file: GitFile): boolean {
+function isOpen(store: GitStore, file: GitFile): boolean {
   const selection = store.selection;
-  return (
-    selection !== null &&
-    selection.kind === "file" &&
-    selection.path === file.path &&
-    section.side !== null &&
-    selection.side === section.side
-  );
+  return selection !== null && selection.kind === "file" && selection.path === file.path;
 }
 
 /** Section header: caret + title + count, then the bulk actions of that side. */
@@ -236,7 +230,7 @@ function FileRow({
   const letter =
     section.key === "conflicts" ? "!" : section.key === "staged" ? file.index : untracked ? "?" : file.worktree;
   const open = (): void => {
-    if (side !== null) store.selectFile(file, side);
+    if (side !== null) store.selectFile(file);
   };
   const path = file.origPath === null ? file.path : `${file.origPath} → ${file.path}`;
 

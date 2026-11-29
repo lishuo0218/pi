@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { handleGit } from "../../bridge/git/index.ts";
-import type { GitDiff, GitResult, GitStatus } from "../../bridge/git/types.ts";
+import type { GitDiff, GitDiffLine, GitResult, GitStatus } from "../../bridge/git/types.ts";
 
 const exec = promisify(execFile);
 
@@ -99,6 +99,27 @@ export function statusOf(reply: GitResult): GitStatus {
 export function diffOf(reply: GitResult): GitDiff {
   if (!reply.ok || reply.action !== "diff") throw new Error(`expected diff, got ${JSON.stringify(reply)}`);
   return reply.diff;
+}
+
+/** One diff line with the marker git would print in front of it. */
+function marked(line: GitDiffLine): string {
+  switch (line.kind) {
+    case "add":
+      return `+${line.text}`;
+    case "del":
+      return `-${line.text}`;
+    case "ctx":
+      return ` ${line.text}`;
+    case "note":
+      return line.text;
+  }
+}
+
+/** A diff's lines as patch text, so assertions read like git's own output. */
+export function patchText(diff: GitDiff): string {
+  return diff.files
+    .flatMap((file) => file.hunks.flatMap((hunk) => hunk.lines.map(marked)))
+    .join("\n");
 }
 
 /** The error code of a failed reply. */

@@ -3724,6 +3724,7 @@ body {
 .gv-main-head {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
   min-height: 34px;
@@ -4292,40 +4293,135 @@ body {
   word-break: break-all;
 }
 
-/* diff 面板 */
-.gv-diff {
+/* diff 面板：工具条、粘性文件头、固定行高的虚拟行列表。
+   行高 22px 与 diff-view.tsx 的 LINE_HEIGHT 一致：虚拟滚动靠它算偏移。 */
+.gv-pane {
+  --gv-row-h: 22px;
+  --gv-num: 3.6em;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
+.gv-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  /* 右侧 44px 给浮动的关闭按钮让位 */
+  padding: 4px 44px 4px var(--sp-2);
+  border-bottom: 1px solid var(--c-border);
+}
+.gv-grow {
+  flex: 1;
+}
+.gv-tool {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--c-fg-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.gv-tool:hover:not(:disabled) {
+  background: var(--c-bg-inset);
+  color: var(--c-fg);
+}
+.gv-tool:disabled {
+  color: var(--c-fg-tertiary);
+  cursor: default;
+}
+/* 分段按钮：并排/统一，全部/已暂存/工作区 */
+.gv-seg {
+  flex: none;
+  display: inline-flex;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.gv-seg button {
+  padding: 2px 7px;
+  border: 0;
+  background: none;
+  color: var(--c-fg-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.gv-seg button + button {
+  border-left: 1px solid var(--c-border);
+}
+.gv-seg button:hover:not(:disabled):not(.on) {
+  background: var(--c-bg-inset);
+  color: var(--c-fg);
+}
+.gv-seg button.on {
+  background: var(--c-bg-inset);
+  color: var(--c-fg);
+}
+.gv-seg button:disabled {
+  color: var(--c-fg-tertiary);
+  cursor: default;
+}
+.gv-seg-sm button {
+  padding: 1px 6px;
+  font-size: 10.5px;
+}
+.gv-find {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px var(--sp-2);
+  border-bottom: 1px solid var(--c-border);
+}
+.gv-find input {
+  flex: none;
+  width: 200px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  background: var(--c-bg);
+  color: var(--c-fg);
+  font: inherit;
+  font-size: 11.5px;
+  outline: none;
+}
+.gv-find input:focus {
+  border-color: var(--c-border-strong);
+}
+.gv-find-flag {
+  width: 22px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--c-fg-tertiary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+.gv-find-flag.on {
+  background: var(--c-bg-inset);
+  color: var(--c-fg);
+}
 .gv-count {
-  margin-left: auto;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--c-fg-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-/* diff 工具条沿用代码查看器的 .viewer-* 组件，只在这里对齐内距与悬停色；
-   右侧 44px 给浮动的关闭按钮让位 */
-.gv-diff .viewer-bar,
-.gv-diff .viewer-find {
-  gap: 2px;
-  padding: 3px 44px 3px var(--sp-2);
+.gv-diff-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
-.gv-diff .viewer-btn {
-  padding: 4px 7px;
-}
-.gv-diff .viewer-btn:hover:not(:disabled),
-.gv-diff .viewer-btn.active {
-  background: var(--c-bg-inset);
-  border-color: transparent;
-  color: var(--c-fg);
-}
-.gv-diff .viewer-find input {
-  background: var(--c-bg);
-}
-/* 行高 18px 与 diff-view.tsx 的 LINE_HEIGHT 一致：虚拟滚动靠它算偏移。
-   行底色放进 --row-bg，行号与标记栏跟着它上色，横向滚动时挡住了背后文字 */
 .gv-scroll {
   flex: 1;
   min-height: 0;
@@ -4337,16 +4433,20 @@ body {
 .gv-lines {
   position: relative;
   min-width: 100%;
+}
+/* 统一视图：整行不折行，容器按最长行撑宽，横向滚动一条共用 */
+.gv-lines.unified {
   width: max-content;
 }
-.gv-line {
+/* 行底色放进 --row-bg：行号栏跟着它上色，横向滚动时挡住背后的文字 */
+.gv-row {
   --row-bg: var(--c-bg);
-  --gv-num: 3.4em;
   display: flex;
   align-items: center;
-  height: 18px;
-  line-height: 18px;
+  height: var(--gv-row-h);
+  line-height: var(--gv-row-h);
   background: var(--row-bg);
+  white-space: pre;
 }
 .gv-add {
   --row-bg: color-mix(in srgb, var(--c-success) 12%, var(--c-bg));
@@ -4357,54 +4457,120 @@ body {
 .gv-ctx {
   --row-bg: var(--c-bg);
 }
-.gv-hunk {
-  --row-bg: color-mix(in srgb, var(--c-fg) 5%, var(--c-bg));
-  color: var(--c-fg-secondary);
-}
-.gv-fold {
-  --row-bg: var(--c-bg-subtle);
-}
-.gv-num {
+.gv-gutter {
   position: sticky;
   left: 0;
   flex: none;
-  width: var(--gv-num);
-  padding: 0 6px;
-  text-align: right;
-  color: var(--c-fg-tertiary);
-  background: var(--row-bg);
-  font-variant-numeric: tabular-nums;
-  user-select: none;
-}
-.gv-num + .gv-num {
-  left: var(--gv-num);
-}
-.gv-mark {
-  position: sticky;
-  left: calc(var(--gv-num) * 2);
-  flex: none;
-  width: 1.6em;
-  text-align: center;
-  color: var(--c-fg-tertiary);
+  display: flex;
   background: var(--row-bg);
   border-right: 1px solid var(--c-border);
   user-select: none;
 }
-.gv-add .gv-mark {
+.gv-num {
+  width: var(--gv-num);
+  padding: 0 5px;
+  text-align: right;
+  color: var(--c-fg-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.gv-sign {
+  width: 1.2em;
+  text-align: center;
+  color: var(--c-fg-tertiary);
+}
+.gv-add .gv-sign {
   color: var(--c-success);
 }
-.gv-del .gv-mark {
+.gv-del .gv-sign {
   color: var(--c-error);
 }
 .gv-text {
   flex: none;
-  padding: 0 12px 0 8px;
-  white-space: pre;
+  padding: 0 12px 0 7px;
 }
-.gv-dim {
+/* 并排：两栏固定各占一半，绝不因为长行把分界线推走。每栏自己横向滚动
+   （滚动条隐藏，滚动位置由 syncHalf 同步到同一行的另一半） */
+.gv-half {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  background: var(--row-bg);
+}
+.gv-half::-webkit-scrollbar {
+  display: none;
+}
+.gv-half + .gv-half {
+  border-left: 1px solid var(--c-border);
+}
+.gv-blank {
+  --row-bg: color-mix(in srgb, var(--c-fg) 4%, var(--c-bg));
+}
+/* 文件头：折叠整个文件的那一行。滚动到文件内部后，文件头会被虚拟滚动卸载，
+   于是由 .gv-pin-head 这个副本盖在列表顶部，名字始终可见 */
+.gv-file-head {
+  gap: 6px;
+  padding: 0 var(--sp-2);
+  border-top: 1px solid var(--c-border);
+  border-bottom: 1px solid var(--c-border);
+  background: var(--c-bg-subtle);
+  color: var(--c-fg);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.gv-pin-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  border-top: 0;
+}
+.gv-file-head .gv-caret {
+  flex: none;
+  width: 9px;
   color: var(--c-fg-tertiary);
 }
-/* hunk 行的操作贴右：sticky 让它不被横向滚动带走，行底色挡住背后的长行 */
+.gv-caret.closed {
+  transform: rotate(-90deg);
+}
+.gv-file-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gv-file-from {
+  color: var(--c-fg-tertiary);
+}
+.gv-file-head .gv-stats {
+  margin-left: auto;
+}
+.gv-tag {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: var(--r-sm);
+  background: var(--c-bg-inset);
+  color: var(--c-fg-secondary);
+  font-size: 10px;
+}
+.gv-stats + .gv-tag {
+  margin-left: 0;
+}
+/* hunk 头：操作贴右，sticky right 让按钮在横向滚动时也能点到 */
+.gv-hunk {
+  --row-bg: color-mix(in srgb, var(--c-fg) 5%, var(--c-bg));
+  padding: 0 var(--sp-2);
+  border-bottom: 1px solid var(--c-border);
+  color: var(--c-fg-secondary);
+  font-size: 11.5px;
+}
+.gv-hunk-text {
+  flex: none;
+}
 .gv-hunk-actions {
   position: sticky;
   right: var(--sp-2);
@@ -4422,23 +4588,26 @@ body {
   padding: 1px 6px;
   font-size: 10px;
 }
-.gv-fold-btn {
-  flex: 1;
-  height: 18px;
-  padding: 0 10px;
+.gv-note {
+  padding: 0 var(--sp-2);
+  color: var(--c-fg-tertiary);
+  font-size: 11.5px;
+}
+.gv-fold {
+  --row-bg: var(--c-bg-subtle);
+  width: 100%;
+  padding: 0 var(--sp-2);
   border: 0;
-  background: none;
   color: var(--c-fg-secondary);
   font: inherit;
   font-size: 11px;
   text-align: left;
   cursor: pointer;
 }
-.gv-fold-btn:hover {
+.gv-fold:hover {
   background: var(--c-bg-inset);
   color: var(--c-fg);
 }
-
 /* 危险操作确认 */
 .gv-modal-backdrop {
   position: fixed;
